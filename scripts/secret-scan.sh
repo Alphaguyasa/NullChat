@@ -35,6 +35,9 @@ case "$MODE" in
   *) echo "usage: secret-scan.sh --staged | --range A..B | --tree"; exit 2 ;;
 esac
 
+# One grep over all lines first: only lines that could match go through the per-pattern checks below.
+LINES=$(printf '%s\n' "$LINES" | grep -E -- "$ALL" || true)
+
 found=0
 while IFS=$'\t' read -r file line text; do
   [ -z "${file:-}" ] && continue
