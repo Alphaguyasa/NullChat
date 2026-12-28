@@ -1,0 +1,47 @@
+name: Screenshots
+
+# Renders docs/screenshots on an emulator and commits them to this branch.
+on:
+  push:
+    branches: [docs/readme-screenshots]
+    paths: [".github/workflows/screenshots.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          profile: pixel_5
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: ./gradlew :app:connectedDebugAndroidTest --stacktrace -Pandroid.testInstrumentationRunnerArguments.class=et.alpha.nchat.ui.ReadmeScreenshots
+      - name: Commit the pictures
+        run: |
+          mkdir -p docs/screenshots
+          find app/build/outputs/connected_android_test_additional_output -name '*.png' -exec cp {} docs/screenshots/ \;
+          ls -la docs/screenshots
+          git config user.name "Alphaguyasa"
+          git config user.email "alphaguyasa@users.noreply.github.com"
+          git add docs/screenshots
+          git commit -m "Add screenshots of the peer list, a chat and pairing"
+          git push
