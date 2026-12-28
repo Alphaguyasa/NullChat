@@ -111,6 +111,11 @@
             android:name=".service.MeshForegroundService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
+
+        <!-- "Turn off" on an in-range notification. -->
+        <receiver
+            android:name=".service.RangeAlertOffReceiver"
+            android:exported="false" />
     </application>
 
 </manifest>
