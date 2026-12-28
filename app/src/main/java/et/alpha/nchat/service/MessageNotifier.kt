@@ -90,12 +90,22 @@ class MessageNotifier @Inject constructor(
             .setContentTitle(title)
             .setContentText(context.getString(R.string.range_notification_text))
             .setContentIntent(openThread(peerId))
+            .addAction(
+                0,
+                context.getString(R.string.settings_range_stop),
+                RangeAlertOffReceiver.pendingIntent(context, peerId),
+            )
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(publicVersion)
             .build()
         notifications.notify(RANGE_TAG_PREFIX + peerId, NOTIFICATION_ID, notification)
+    }
+
+    /** Takes down [peerId]'s in-range notification: the user turned that alert off. */
+    fun cancelInRange(peerId: String) {
+        notifications.cancel(RANGE_TAG_PREFIX + peerId, NOTIFICATION_ID)
     }
 
     /**
