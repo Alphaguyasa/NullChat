@@ -1,20 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?><!--
-   Cloud backup rules for devices below API 31. See data_extraction_rules.xml
-   for 31+, which must be kept in step with this file.
+   Backup rules for devices below API 31. See data_extraction_rules.xml for
+   31+, which must be kept in step with this file.
 
-   The identity keys must never leave the device. mesh_keys holds the Ed25519
-   and X25519 private key material, sealed under an Android Keystore key that is
-   itself never backed up — so a restored copy would be undecryptable anyway,
-   but a private key has no business in a cloud backup at all.
+   Only the app's own settings are backed up. Listing one file to include
+   leaves everything else out, also files added later: messages, images,
+   contacts, deletions, timers and keys. A copy of the chats in a Google
+   account would bring back what a panic wipe or a disappearing message removed.
 
-   mesh_identity is the old placeholder identity's file, excluded so a restore
-   cannot resurrect a stale id.
+   These rules also cover device-to-device transfer below API 31, which cannot
+   be told apart from cloud backup here.
 -->
 <full-backup-content>
-    <exclude
+    <include
         domain="sharedpref"
-        path="mesh_keys.xml" />
-    <exclude
-        domain="sharedpref"
-        path="mesh_identity.xml" />
+        path="settings.xml" />
 </full-backup-content>

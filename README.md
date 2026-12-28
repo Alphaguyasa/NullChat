@@ -45,6 +45,7 @@ There is no server and no account: your identity is a key pair made on your phon
   and each link is rate-limited, which limits what one modified phone can flood
   or fake.
 - Names are whatever people type. The id comes from the key; verify it by pairing.
+- Google backup never contains messages, images, contacts or keys, only the app's settings.
 - Settings → Mesh shows how many forged, unreadable or over-limit packets were dropped.
 
 Broadcasts in "Everyone" are readable by any phone in range, and anyone nearby can

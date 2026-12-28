@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -25,6 +26,7 @@ class RangeWatchStoreTest {
 
     private fun clear() {
         context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().remove("range_watch").commit()
+        context.getSharedPreferences("range_watch", Context.MODE_PRIVATE).edit().clear().commit()
     }
 
     @Test
@@ -41,5 +43,16 @@ class RangeWatchStoreTest {
 
         // A new instance reads the preferences afresh, as the next process does.
         assertEquals(setOf(sam), RangeWatchStore(context).watched.value)
+    }
+
+    @Test
+    fun watchesFromTheOldFileMoveOutOfTheBackedUpSettings() {
+        val settings = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+        settings.edit().putStringSet("range_watch", setOf(maya)).commit()
+
+        assertEquals(setOf(maya), RangeWatchStore(context).watched.value)
+        assertFalse(settings.contains("range_watch"))
+        // And the next start reads the new file, not an empty old one.
+        assertEquals(setOf(maya), RangeWatchStore(context).watched.value)
     }
 }
