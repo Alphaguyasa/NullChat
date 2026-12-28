@@ -31,7 +31,6 @@ measurement, #23 route strip after its privacy call.
 
 | # | Item | Pri | Effort | Notes |
 |---|---|---|---|---|
-| 89 | **Dependency bumps** (Gradle 9.9.1, AGP 9.5.1, KSP 2.3.13, MockK 1.14.12, serialization 1.13.0): find the nondeterministic CI failure seen with them, then land them. | P2 | S | Open PR #112 |
 | 87 | **`OutboundSender` split**: move the send-side glue out of `MeshCoordinator` (about 1200 lines) behind the existing JVM tests. | P3 | M | Tech debt |
 | 54 | **Duty cycle under Doze**: no wake lock or alarm, so `delay` in the duty cycle may stall when the phone dozes. Measure on a phone first; fix only with evidence. | P3 | S | Needs phone evidence |
 | 21 | **Group channels** with a shared key, invite by QR. | P3 | L | |
@@ -150,3 +149,4 @@ change once decided.
 | 2026-11-23 | #86 Settings UI tests for in-range alerts: the empty line, and "Turn off" by the contact's name | #120 | see log |
 | 2026-12-28 | README screenshots, rendered from the app's own screens by an instrumented test | #132 | see log |
 | 2026-12-28 | #88 "Turn off" on the in-range notification, without opening the app | #131 | see log |
+| 2026-12-28 | #89 Dependency bumps: build tooling and libraries (Kotlin held at 2.4 for Hilt), then androidx with compileSdk 37.2 | #130, #134 | see log |
