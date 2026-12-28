@@ -13,7 +13,7 @@ protect. Numbers in brackets are the pull requests that made each change.
 | Who sent a packet | Forgery by any other phone | — |
 | "This contact is nearby" | A stranger advertising the contact's id | — |
 | The phone's own storage and battery | Floods and oversized or malformed packets from one modified phone | Many cooperating phones, radio jamming |
-| Messages on a lost phone | A finder, with app lock on; panic wipe | Google backup (see open gaps) |
+| Messages on a lost phone | A finder, with app lock on; panic wipe; a restored Google backup, which holds no chats | Someone holding an unlocked phone |
 
 Out of scope: hiding that a phone takes part in the mesh, hiding who talks to
 whom (sender and recipient ids are in the clear so relays can work), and
@@ -97,14 +97,15 @@ advertised. The name is that phone's claim, so:
   notifications say only "New message" (#33, #44). If the phone loses its screen
   lock, app lock turns off instead of locking the user out (#89).
 - Panic wipe clears the app's data and keys in one confirmed step (#30).
+- Google backup holds only the app's own settings (display name, app lock, battery
+  mode, mesh on or off). Messages, images, contacts and keys stay out, so a restore
+  cannot bring back what a wipe or a disappearing message removed. A direct
+  transfer to a new phone on Android 12 or later still carries the chats, never the keys.
 - Blocked senders are dropped before anything is stored and get no receipt (#43).
 - Logs never contain message text, keys or full ids; peers appear as 4-hex tags.
 
 ## Open gaps
 
-- **Google backup.** Chat history is in the app's backup, which a restore brings
-  back after a panic wipe or after messages have disappeared. Keeping it out is a
-  small change waiting on a product decision.
 - **No forward secrecy.** Direct messages use the two phones' long-term keys, so
   someone who later takes both a phone's keys and a recording of the radio
   traffic can read past messages. A ratchet would fix this at the cost of state

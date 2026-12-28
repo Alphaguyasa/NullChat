@@ -51,6 +51,7 @@ The app's own screens with sample data, rendered on an emulator (`ReadmeScreensh
   and each link is rate-limited, which limits what one modified phone can flood
   or fake.
 - Names are whatever people type. The id comes from the key; verify it by pairing.
+- Google backup never contains messages, images, contacts or keys, only the app's settings.
 - Settings → Mesh shows how many forged, unreadable or over-limit packets were dropped.
 
 The full threat model, with the gaps that are still open, is in

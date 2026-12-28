@@ -1,23 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?><!--
-   Backup and device-transfer rules for API 31+. Keep in step with
+   Backup and device-transfer rules for API 31+. Keep cloud-backup in step with
    backup_rules.xml, which covers older devices.
 
-   mesh_keys holds this device's Ed25519 and X25519 private key material. It is
-   excluded from both cloud backup and device transfer: the peer id is a hash of
+   Cloud backup holds only the app's own settings (display name, app lock,
+   battery mode, mesh on or off). Listing one file to include leaves everything
+   else out, also files added later: a copy of the chats in a Google account
+   would bring back what a panic wipe or a disappearing message removed.
+
+   A device transfer goes straight from the old phone to the new one and leaves
+   no copy behind, so chats may travel that way. mesh_keys may not: it holds this
+   device's Ed25519 and X25519 private key material, and the peer id is a hash of
    the signing key, so a copy that travelled would let two devices claim one
-   identity. Losing the key on a new device is the correct outcome — it becomes
-   a new device, and pairing is what re-establishes trust.
+   identity. Losing the key on a new device is the correct outcome: it becomes a
+   new device, and pairing is what re-establishes trust.
 
    mesh_identity is the superseded placeholder identity file.
 -->
 <data-extraction-rules>
     <cloud-backup>
-        <exclude
+        <include
             domain="sharedpref"
-            path="mesh_keys.xml" />
-        <exclude
-            domain="sharedpref"
-            path="mesh_identity.xml" />
+            path="settings.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude

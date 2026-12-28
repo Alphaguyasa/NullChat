@@ -17,6 +17,10 @@ import kotlinx.coroutines.flow.asStateFlow
  * "tell me when Maya is here" is meant for later, often after a reboot.
  * Forgetting a contact removes it (see `ChatViewModel.onForget`), and a panic
  * wipe clears it with everything else.
+ *
+ * In a file of its own: `settings` is backed up to the cloud, and who the user
+ * is waiting for is not a setting. Builds up to November 2026 kept the set
+ * there, so it is moved once.
  */
 @Singleton
 class RangeWatchStore @Inject constructor(
@@ -25,6 +29,10 @@ class RangeWatchStore @Inject constructor(
 
     private val preferences =
         context.applicationContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+
+    init {
+        moveFromSettings(context.applicationContext)
+    }
 
     private val _watched = MutableStateFlow(
         preferences.getStringSet(KEY_WATCHED, null).orEmpty().toSet(),
@@ -42,8 +50,18 @@ class RangeWatchStore @Inject constructor(
         _watched.value = next
     }
 
+    /** The new copy is on disk before the old one goes, so a crash between loses nothing. */
+    private fun moveFromSettings(context: Context) {
+        val old = context.getSharedPreferences(OLD_PREFERENCES, Context.MODE_PRIVATE)
+        val watched = old.getStringSet(KEY_WATCHED, null) ?: return
+        val moved = preferences.contains(KEY_WATCHED) ||
+            preferences.edit().putStringSet(KEY_WATCHED, HashSet(watched)).commit()
+        if (moved) old.edit().remove(KEY_WATCHED).apply()
+    }
+
     private companion object {
-        const val PREFERENCES = "settings"
+        const val PREFERENCES = "range_watch"
+        const val OLD_PREFERENCES = "settings"
         const val KEY_WATCHED = "range_watch"
     }
 }
