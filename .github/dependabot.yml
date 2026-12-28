@@ -1,6 +1,6 @@
 # Weekly dependency updates, grouped so a week costs a handful of PRs rather
-# than one per library. Every PR goes through the same CI as any other change,
-# and the daily run reviews and merges it only on green (the engineering handbook, MERGE POLICY).
+# than one per library. Every PR goes through the same CI as any other change
+# and lands only when it is green.
 version: 2
 updates:
   - package-ecosystem: gradle

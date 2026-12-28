@@ -419,10 +419,10 @@ private const val SHORT_ID_CHARS = 8
 private val PREVIEW_WORDS =
     listOf("harbor", "cobalt", "ripple", "anthem", "juniper", "static")
 
-/** The half of the screen the other person is looking at. */
+/** The half of the screen the other person is looking at. Also a README screenshot; see `ReadmeScreenshots`. */
 @PreviewAnnotation(showBackground = true, backgroundColor = 0xFF0E1A26)
 @Composable
-private fun MyCodePreview() {
+internal fun MyCodePreview() {
     NChatTheme {
         Column(
             modifier = Modifier

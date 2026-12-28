@@ -7,11 +7,13 @@ plugins {
 
 android {
     namespace = "et.alpha.nchat"
-    // 37 because current androidx (core 1.19, Compose BOM 2026.09) refuses to
-    // compile against less. Only the compile API moves: targetSdk stays 35, so
+    // 37.2 because current androidx (Compose BOM 2026.12) refuses to compile
+    // against less than 37.1. Only the compile API moves: targetSdk stays 35, so
     // no runtime behaviour changes until that is bumped on its own.
     compileSdk {
-        version = release(37)
+        version = release(37) {
+            minorApiLevel = 2
+        }
     }
 
     defaultConfig {
@@ -87,8 +89,8 @@ ksp {
 // Compose pinned.
 configurations.matching { it.name.contains("AndroidTest") }.configureEach {
     resolutionStrategy {
-        force("org.jetbrains.kotlinx:kotlinx-serialization-core:1.12.0")
-        force("org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:1.12.0")
+        force("org.jetbrains.kotlinx:kotlinx-serialization-core:1.13.0")
+        force("org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:1.13.0")
     }
 }
 
