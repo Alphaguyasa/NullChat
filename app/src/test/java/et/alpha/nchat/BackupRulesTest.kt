@@ -41,7 +41,7 @@ class BackupRulesTest {
     fun `only the phone's own settings are stored in the backed-up file`() {
         val stores = mainDirectory().resolve("java").walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
-            .filter { "PREFERENCES = \"settings\"" in it.readText() }
+            .filter { "val PREFERENCES = \"settings\"" in it.readText() }
             .map { it.name }
             .sorted()
             .toList()
