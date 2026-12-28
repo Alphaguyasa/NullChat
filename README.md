@@ -5,6 +5,12 @@ Phones find each other over Bluetooth and Wi-Fi (Google Nearby Connections) and
 carry messages for each other, so a message can reach someone several phones away.
 There is no server and no account: your identity is a key pair made on your phone.
 
+| In range | A direct chat | Pairing |
+|---|---|---|
+| ![Null Chat's list: two phones in range on the radar, the Everyone thread and three contacts](docs/screenshots/peers.png) | ![A chat with Maya, each message marked delivered, sent or queued](docs/screenshots/chat.png) | ![A QR code with the six words to compare aloud](docs/screenshots/pair.png) |
+
+The app's own screens with sample data, rendered on an emulator (`ReadmeScreenshots`).
+
 ## What it does
 
 - **Direct messages**, end-to-end encrypted, with honest delivery states:
@@ -46,6 +52,9 @@ There is no server and no account: your identity is a key pair made on your phon
   or fake.
 - Names are whatever people type. The id comes from the key; verify it by pairing.
 - Settings → Mesh shows how many forged, unreadable or over-limit packets were dropped.
+
+The full threat model, with the gaps that are still open, is in
+[docs/SECURITY_DESIGN.md](docs/SECURITY_DESIGN.md).
 
 Broadcasts in "Everyone" are readable by any phone in range, and anyone nearby can
 see that your phone is taking part in the mesh.

@@ -1739,3 +1739,48 @@ private fun ChatPreview() {
         }
     }
 }
+
+/** A direct chat in each delivery state. Also the README's screenshot of a chat; see `ReadmeScreenshots`. */
+@Preview(showBackground = true, backgroundColor = 0xFF0E1A26)
+@Composable
+internal fun DirectChatPreview() {
+    fun message(id: String, body: String, minute: Int, state: DeliveryState, isOutgoing: Boolean, hops: Int? = null) =
+        MessageEntity(
+            id = id, conversationId = "c", senderId = if (isOutgoing) "1ac3f00d" else "9e8b7a65",
+            body = body, timestamp = 1_700_000_000_000 + minute * 60_000L,
+            deliveryState = state, isOutgoing = isOutgoing, hops = hops,
+        )
+    NChatTheme {
+        Column(modifier = Modifier.background(MaterialTheme.colorScheme.background)) {
+            ChatTopBar(
+                title = "Maya",
+                subtitle = stringResource(R.string.chat_in_range),
+                isMonoTitle = false,
+                isOnline = true,
+                onBack = {},
+                onSearch = {},
+            )
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf(
+                    message("a", "meet me at the north gate", 0, DeliveryState.DELIVERED, isOutgoing = false, hops = 2),
+                    message("b", "on my way", 1, DeliveryState.DELIVERED, isOutgoing = true, hops = 2),
+                    message("d", "> on my way\nno signal here, but this still works", 3, DeliveryState.DELIVERED, isOutgoing = false, hops = 1),
+                    message("e", "nice. ten minutes", 4, DeliveryState.SENT, isOutgoing = true),
+                    message("f", "are you still there?", 9, DeliveryState.PENDING, isOutgoing = true),
+                ).forEach { ChatMessage(message = it, isBroadcast = false) }
+            }
+            HorizontalDivider()
+            SendBox(
+                draft = "",
+                draftBytes = 0,
+                isPreparingImage = false,
+                onDraftChange = {},
+                onSend = {},
+                onPickImage = {},
+            )
+        }
+    }
+}

@@ -18,7 +18,7 @@ Ordered; this milestone comes before the rest of the open list.
 - [ ] Decide the decision-log #3 question and keep chat data out of Google backup (restores panic wipe)
 - [x] #76 Build identity from CI: versionCode and versionName from the run number, commit in Settings
 - [x] #72 Retry `startAdvertising` each scan window through a testable scheduler
-- [ ] #78 part 1: README with screenshots, a mesh diagram and a threat-model link (README in #103; screenshots still to come)
+- [x] #78 part 1: README with screenshots, a mesh diagram and a threat-model link
 - [x] docs/SECURITY_DESIGN.md: the threat model and the hostile-mesh hardening series
 - [x] #79 Radar pulses attributed to bound peers only
 - [x] docs/FIELD_CHECK.md: a scripted two-phone check (pairing, relay, image, rate-limit counters)
@@ -148,4 +148,5 @@ change once decided.
 | 2026-11-23 | #85 Large-font UI tests: chat bar (timer, mute, alert) and peer row (long name, badge, unread) at 200% and 360dp | #119 | see log |
 | 2026-11-23 | #81 In-range alert part 2: Settings lists watched contacts, each with "Turn off" | #120 | see log |
 | 2026-11-23 | #86 Settings UI tests for in-range alerts: the empty line, and "Turn off" by the contact's name | #120 | see log |
+| 2026-12-28 | README screenshots, rendered from the app's own screens by an instrumented test | #132 | see log |
 | 2026-12-28 | #88 "Turn off" on the in-range notification, without opening the app | #131 | see log |

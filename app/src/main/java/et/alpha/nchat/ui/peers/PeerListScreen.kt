@@ -562,9 +562,10 @@ private const val RADAR_KEY = "__radar__"
 private const val ENTER_SCALE = 0.9f
 private const val EXIT_SCALE = 0.95f
 
+/** Also the README's screenshot of the list; see `ReadmeScreenshots`. */
 @Preview(showBackground = true, backgroundColor = 0xFF0E1A26)
 @Composable
-private fun PeerListPreview() {
+internal fun PeerListPreview() {
     NChatTheme {
         Column(modifier = Modifier.background(MaterialTheme.colorScheme.background)) {
             Header(onlineCount = 2, selfId = "1ac3f00d9e8b7a65", onOpenPairing = {})
@@ -584,16 +585,19 @@ private fun PeerListPreview() {
             )
             HorizontalDivider()
             PeerRowItem(
-                row = PeerRow("9e8b7a65", "9e8b7a65", true, "on my way", 0, isVerified = true),
+                row = PeerRow("9e8b7a65", "Maya", true, "on my way", 0, isVerified = true, hops = 1),
                 onClick = {},
             )
             HorizontalDivider()
             PeerRowItem(
-                row = PeerRow("44ff0011", "44ff0011", true, "who else is here", 7),
+                row = PeerRow("44ff0011", "44ff0011", true, "who else is here", 7, hops = 1),
                 onClick = {},
             )
             HorizontalDivider()
-            PeerRowItem(row = PeerRow("c0ffee12", "c0ffee12", false, null, 0), onClick = {})
+            PeerRowItem(
+                row = PeerRow("c0ffee12", "Dawit", false, "see you tomorrow", 0, isVerified = true, hops = 2),
+                onClick = {},
+            )
             HorizontalDivider()
         }
     }
