@@ -31,15 +31,10 @@ measurement, #23 route strip after its privacy call.
 
 | # | Item | Pri | Effort | Notes |
 |---|---|---|---|---|
-| 87 | **`OutboundSender` split**: move the send-side glue out of `MeshCoordinator` (about 1200 lines) behind the existing JVM tests. | P3 | M | Tech debt |
 | 54 | **Duty cycle under Doze**: no wake lock or alarm, so `delay` in the duty cycle may stall when the phone dozes. Measure on a phone first; fix only with evidence. | P3 | S | Needs phone evidence |
 | 21 | **Group channels** with a shared key, invite by QR. | P3 | L | |
 | 22 | **Voice notes** (≤10 s Opus over Fragmenter). | P3 | L | |
 | 23 | **Route strip**: show relay chain on tap. Privacy trade-off — see the decision log. | P3 | M | |
-
-### Tech debt (slot into light days)
-
-- `MeshCoordinator` is about 1200 lines. The send-side glue now has JVM tests (`sendHeld`, `markFlushed`, #72); an `OutboundSender` class split is still open if the file keeps growing.
 
 ## Done
 
@@ -146,4 +141,5 @@ measurement, #23 route strip after its privacy call.
 | 2026-12-28 | Google backup holds only the app's settings: chats, images, contacts and in-range alerts stay out | #129 | see log |
 | 2026-12-28 | README screenshots, rendered from the app's own screens by an instrumented test | #132 | see log |
 | 2026-12-28 | #88 "Turn off" on the in-range notification, without opening the app | #131 | see log |
+| 2026-12-28 | #87 `OutboundSender`: the sending path out of `MeshCoordinator` (1375 to about 1000 lines), with JVM tests | #133 | see log |
 | 2026-12-28 | #89 Dependency bumps: build tooling and libraries (Kotlin held at 2.4 for Hilt), then androidx with compileSdk 37.2 | #130, #134 | see log |

@@ -161,17 +161,17 @@ internal interface InboundStore {
 }
 
 /**
- * Where the inbound path's diagnostics go.
+ * Where the diagnostics of the inbound and outbound paths go.
  *
- * Injected because `android.util.Log` throws on the JVM, and this class exists
+ * Injected because `android.util.Log` throws on the JVM, and those classes exist
  * to be tested there. Never handed message text, keys or full peer ids.
  */
-internal interface InboundLog {
+internal interface MeshLog {
     fun debug(message: String) = Unit
     fun info(message: String) = Unit
     fun warn(message: String) = Unit
 
-    object None : InboundLog
+    object None : MeshLog
 }
 
 /**
@@ -191,7 +191,7 @@ internal class InboundHandler(
     private val originate: suspend (Packet) -> Unit,
     private val clock: () -> Long = System::currentTimeMillis,
     private val reassembler: FragmentReassembler = FragmentReassembler(),
-    private val log: InboundLog = InboundLog.None,
+    private val log: MeshLog = MeshLog.None,
 ) {
 
     // Lazy for the same reason as `MeshCoordinator.selfId`: reading the id
