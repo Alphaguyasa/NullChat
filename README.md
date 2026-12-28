@@ -62,7 +62,7 @@ see that your phone is taking part in the mesh.
 
 ## Build
 
-Requirements: JDK 21 and the Android SDK (compileSdk 37).
+Requirements: JDK 21 and the Android SDK (compileSdk 37.2).
 
 ```bash
 ./gradlew :app:assembleDebug             # debug APK in app/build/outputs/apk/debug/
