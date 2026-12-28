@@ -53,6 +53,9 @@ The app's own screens with sample data, rendered on an emulator (`ReadmeScreensh
 - Names are whatever people type. The id comes from the key; verify it by pairing.
 - Settings → Mesh shows how many forged, unreadable or over-limit packets were dropped.
 
+The full threat model, with the gaps that are still open, is in
+[docs/SECURITY_DESIGN.md](docs/SECURITY_DESIGN.md).
+
 Broadcasts in "Everyone" are readable by any phone in range, and anyone nearby can
 see that your phone is taking part in the mesh.
 
