@@ -18,7 +18,7 @@ Ordered; this milestone comes before the rest of the open list.
 - [x] Keep chat data out of Google backup (a restore no longer undoes a panic wipe)
 - [x] #76 Build identity from CI: versionCode and versionName from the run number, commit in Settings
 - [x] #72 Retry `startAdvertising` each scan window through a testable scheduler
-- [ ] #78 part 1: README with screenshots, a mesh diagram and a threat-model link (README in #103; screenshots still to come)
+- [x] #78 part 1: README with screenshots, a mesh diagram and a threat-model link
 - [x] docs/SECURITY_DESIGN.md: the threat model and the hostile-mesh hardening series
 - [x] #79 Radar pulses attributed to bound peers only
 - [x] docs/FIELD_CHECK.md: a scripted two-phone check (pairing, relay, image, rate-limit counters)
@@ -32,7 +32,6 @@ measurement, #23 route strip after its privacy call.
 | # | Item | Pri | Effort | Notes |
 |---|---|---|---|---|
 | 89 | **Dependency bumps** (Gradle 9.9.1, AGP 9.5.1, KSP 2.3.13, MockK 1.14.12, serialization 1.13.0): find the nondeterministic CI failure seen with them, then land them. | P2 | S | Open PR #112 |
-| 88 | **"Turn off" on the in-range notification**: an action that clears the alert without opening the app. | P3 | S | Follows #81 |
 | 87 | **`OutboundSender` split**: move the send-side glue out of `MeshCoordinator` (about 1200 lines) behind the existing JVM tests. | P3 | M | Tech debt |
 | 54 | **Duty cycle under Doze**: no wake lock or alarm, so `delay` in the duty cycle may stall when the phone dozes. Measure on a phone first; fix only with evidence. | P3 | S | Needs phone evidence |
 | 21 | **Group channels** with a shared key, invite by QR. | P3 | L | |
@@ -146,3 +145,5 @@ measurement, #23 route strip after its privacy call.
 | 2026-11-23 | #81 In-range alert part 2: Settings lists watched contacts, each with "Turn off" | #120 | see log |
 | 2026-11-23 | #86 Settings UI tests for in-range alerts: the empty line, and "Turn off" by the contact's name | #120 | see log |
 | 2026-12-28 | Google backup holds only the app's settings: chats, images, contacts and in-range alerts stay out | #129 | see log |
+| 2026-12-28 | README screenshots, rendered from the app's own screens by an instrumented test | #132 | see log |
+| 2026-12-28 | #88 "Turn off" on the in-range notification, without opening the app | #131 | see log |
