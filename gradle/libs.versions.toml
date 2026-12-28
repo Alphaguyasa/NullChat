@@ -1,7 +1,7 @@
 [versions]
 agp = "9.5.3"
 # Not 2.5 yet: Hilt 2.61 reads Kotlin metadata up to 2.4 and fails the build on newer.
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 ksp = "2.3.16"
 
 coreKtx = "1.19.1"
