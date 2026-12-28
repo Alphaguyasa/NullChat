@@ -5,6 +5,12 @@ Phones find each other over Bluetooth and Wi-Fi (Google Nearby Connections) and
 carry messages for each other, so a message can reach someone several phones away.
 There is no server and no account: your identity is a key pair made on your phone.
 
+| In range | A direct chat | Pairing |
+|---|---|---|
+| ![Null Chat's list: two phones in range on the radar, the Everyone thread and three contacts](docs/screenshots/peers.png) | ![A chat with Maya, each message marked delivered, sent or queued](docs/screenshots/chat.png) | ![A QR code with the six words to compare aloud](docs/screenshots/pair.png) |
+
+The app's own screens with sample data, rendered on an emulator (`ReadmeScreenshots`).
+
 ## What it does
 
 - **Direct messages**, end-to-end encrypted, with honest delivery states:
