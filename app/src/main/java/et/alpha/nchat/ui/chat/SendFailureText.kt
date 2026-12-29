@@ -16,6 +16,7 @@ internal fun sendFailureText(failure: SendFailure): Int = when (failure) {
     SendFailure.TEXT_TOO_LONG -> R.string.send_failure_text_too_long
     SendFailure.IMAGE_TOO_LARGE -> R.string.send_failure_image_too_large
     SendFailure.IMAGE_NOT_SAVED -> R.string.send_failure_image_not_saved
+    SendFailure.NOT_SAVED -> R.string.send_failure_not_saved
     SendFailure.NOT_PREPARED -> R.string.send_failure_not_prepared
     SendFailure.NO_KEY -> R.string.send_failure_no_key
     SendFailure.NOBODY_IN_RANGE -> R.string.send_failure_nobody_in_range

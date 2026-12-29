@@ -17,6 +17,7 @@ import et.alpha.nchat.mesh.protocol.Fragmenter
 import et.alpha.nchat.mesh.protocol.MessagePacket
 import et.alpha.nchat.mesh.protocol.Packet
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.delay
 
 /** What happened to a message the user tried to send. */
@@ -198,17 +199,11 @@ internal class OutboundSender(
         }
         if (!MessagePacket.fits(body)) return sendLongText(body, recipientHexId, replaces)
 
-        val conversationId = conversationIdFor(recipientHexId)
-        val row = messages.recordOutgoing(
-            conversationId = conversationId,
-            selfId = selfId,
-            body = body,
-            peerId = recipientHexId,
-            replaces = replaces,
-        )
+        val row = record(body, recipientHexId, replaces)
+            ?: return SendResult.Rejected(SendFailure.NOT_SAVED)
 
         return if (transmit(row.id, row.body, recipientHexId, row.timestamp)) {
-            messages.markSent(row.id)
+            markSent(row.id)
             SendResult.Sent
         } else {
             SendResult.Pending
@@ -231,27 +226,22 @@ internal class OutboundSender(
         val fileName = attachments.write(messageId, jpeg)
             ?: return SendResult.Rejected(SendFailure.IMAGE_NOT_SAVED)
 
-        val conversationId = conversationIdFor(recipientHexId)
-        val row = messages.recordOutgoing(
-            conversationId = conversationId,
-            selfId = selfId,
-            body = "",
-            peerId = recipientHexId,
-            messageId = messageId,
-            attachmentFile = fileName,
-            replaces = replaces,
-        )
+        val row = record("", recipientHexId, replaces, messageId, fileName)
+        if (row == null) {
+            attachments.delete(fileName)
+            return SendResult.Rejected(SendFailure.NOT_SAVED)
+        }
 
         val fragments = runCatching {
             fragmentsFor(row.id, Attachment.jpeg(jpeg), recipientHexId, row.timestamp)
         }
             .onFailure { log.warn("could not fragment image: ${it.message}") }
             .getOrElse {
-                messages.markFailed(row.id)
+                markFailed(row.id)
                 return SendResult.Rejected(SendFailure.NOT_PREPARED)
             }
             ?: run {
-                messages.markFailed(row.id)
+                markFailed(row.id)
                 return SendResult.Failed(SendFailure.NO_KEY)
             }
 
@@ -271,28 +261,76 @@ internal class OutboundSender(
         recipientHexId: String?,
         replaces: String?,
     ): SendResult {
-        val row = messages.recordOutgoing(
-            conversationId = conversationIdFor(recipientHexId),
-            selfId = selfId,
-            body = body,
-            peerId = recipientHexId,
-            replaces = replaces,
-        )
+        val row = record(body, recipientHexId, replaces)
+            ?: return SendResult.Rejected(SendFailure.NOT_SAVED)
 
         val fragments = runCatching {
             fragmentsFor(row.id, Attachment.text(body), recipientHexId, row.timestamp)
         }
             .onFailure { log.warn("could not fragment long text: ${it.message}") }
             .getOrElse {
-                messages.markFailed(row.id)
+                markFailed(row.id)
                 return SendResult.Failed(SendFailure.NOT_PREPARED)
             }
             ?: run {
-                messages.markFailed(row.id)
+                markFailed(row.id)
                 return SendResult.Failed(SendFailure.NO_KEY)
             }
 
         return transmitFragments(row.id, fragments)
+    }
+
+    /**
+     * Writes the row for a message about to go out, or returns null when the
+     * database refused it.
+     *
+     * A full disk is an ordinary state for a phone, and Room answers it by
+     * throwing. That exception used to travel through the send to the screen and
+     * close the app, with the text already gone from the box. Nothing has been
+     * transmitted at this point, so refusing the send is the whole truth, and a
+     * resend's old row is still there: both writes share one transaction.
+     */
+    private suspend fun record(
+        body: String,
+        recipientHexId: String?,
+        replaces: String?,
+        messageId: String = newMessageId(),
+        attachmentFile: String? = null,
+    ): MessageEntity? = try {
+        messages.recordOutgoing(
+            conversationId = conversationIdFor(recipientHexId),
+            selfId = selfId,
+            body = body,
+            peerId = recipientHexId,
+            messageId = messageId,
+            attachmentFile = attachmentFile,
+            replaces = replaces,
+        )
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        log.warn("could not store an outgoing message: ${e::class.simpleName}")
+        null
+    }
+
+    /**
+     * Marks a row sent once its message has left. A write that fails here cannot
+     * call the message back, so the row keeps saying `queued`, which promises
+     * less than what happened, until the expiry sweep or a restart settles it.
+     */
+    private suspend fun markSent(messageId: String) = settle("sent") { messages.markSent(messageId) }
+
+    /** As [markSent], for a transfer that ended without arriving. */
+    private suspend fun markFailed(messageId: String) = settle("failed") { messages.markFailed(messageId) }
+
+    private suspend fun settle(state: String, write: suspend () -> Unit) {
+        try {
+            write()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log.warn("could not mark a message $state: ${e::class.simpleName}")
+        }
     }
 
     /**
@@ -357,7 +395,7 @@ internal class OutboundSender(
         return onCancellation(
             onCancel = {
                 transfers.fail(messageId)
-                messages.markFailed(messageId)
+                markFailed(messageId)
             },
         ) {
             fragments.forEachIndexed { index, fragment ->
@@ -366,7 +404,7 @@ internal class OutboundSender(
                     // message would be shouting into an empty room.
                     log.warn("transfer stalled at fragment $index/${fragments.size}, no peers")
                     transfers.fail(messageId)
-                    messages.markFailed(messageId)
+                    markFailed(messageId)
                     return@onCancellation SendResult.Failed(SendFailure.NOBODY_IN_RANGE)
                 }
                 transfers.advance(messageId, index + 1)
@@ -374,7 +412,7 @@ internal class OutboundSender(
             }
 
             transfers.complete(messageId)
-            messages.markSent(messageId)
+            markSent(messageId)
             SendResult.Sent
         }
     }

@@ -89,4 +89,18 @@ class SendGlueTest {
         assertEquals(0, markFlushed(emptyList()) { calls++; true })
         assertEquals(0, calls)
     }
+
+    @Test
+    fun `a flush survives a row that cannot be written`() = runTest {
+        val first = "aa".repeat(16)
+        val second = "bb".repeat(16)
+
+        // Before the fix the exception ended the collector that greets new peers.
+        val count = markFlushed(listOf(packet(first), packet(second))) { id ->
+            check(id != first) { "database or disk is full" }
+            true
+        }
+
+        assertEquals(1, count)
+    }
 }

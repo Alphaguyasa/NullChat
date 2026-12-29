@@ -16,6 +16,7 @@ import et.alpha.nchat.data.media.ImageScaler
 import et.alpha.nchat.data.repo.MessageRepository
 import et.alpha.nchat.data.repo.PeerRepository
 import et.alpha.nchat.data.settings.RangeWatchStore
+import et.alpha.nchat.di.logUncaught
 import et.alpha.nchat.mesh.MeshCoordinator
 import et.alpha.nchat.mesh.SendResult
 import et.alpha.nchat.mesh.Transfer
@@ -30,6 +31,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -134,6 +137,27 @@ class ChatViewModel @Inject constructor(
     private val _errors = MutableStateFlow<String?>(null)
     val errors: StateFlow<String?> = _errors.asStateFlow()
 
+    /**
+     * Runs something the user asked for, and says so when it could not be stored.
+     *
+     * Room throws when the phone's storage is full, and an exception leaving a
+     * bare `viewModelScope.launch` closes the app.
+     */
+    private fun launchAction(block: suspend CoroutineScope.() -> Unit) = viewModelScope.launch(
+        CoroutineExceptionHandler { _, _ ->
+            _errors.value = context.getString(R.string.chat_change_not_saved)
+        },
+        block = block,
+    )
+
+    /**
+     * Marks a thread read. Nobody asked for this write, so a failure is only
+     * logged: the unread badge stays, and opening a chat still works.
+     */
+    private fun markRead(conversationId: String) {
+        viewModelScope.launch(logUncaught(TAG)) { messages.markRead(conversationId) }
+    }
+
     val state: StateFlow<ChatState> = peerId.flatMapLatest { peer ->
         combine(
             combine(
@@ -206,7 +230,7 @@ class ChatViewModel @Inject constructor(
         peerId.value = target
         _draft.value = restored.text
         _replyTo.value = restored.replyTo
-        viewModelScope.launch { messages.markRead(conversationIdFor(target)) }
+        markRead(conversationIdFor(target))
     }
 
     /**
@@ -223,13 +247,8 @@ class ChatViewModel @Inject constructor(
      */
     fun onVisible(target: String?, visible: Boolean) {
         val conversationId = conversationIdFor(target)
-        if (visible) {
-            foregroundConversation.enter(conversationId)
-            viewModelScope.launch { messages.markRead(conversationId) }
-        } else {
-            foregroundConversation.leave(conversationId)
-            viewModelScope.launch { messages.markRead(conversationId) }
-        }
+        if (visible) foregroundConversation.enter(conversationId) else foregroundConversation.leave(conversationId)
+        markRead(conversationId)
     }
 
     fun onDraftChange(value: String) {
@@ -253,27 +272,46 @@ class ChatViewModel @Inject constructor(
     /**
      * Sends the draft, clearing the box immediately.
      *
-     * Safe to clear before the send resolves: the message is already a PENDING
-     * row by then and is on screen, so leaving the text in the box would show it
-     * twice.
+     * Safe to clear before the send resolves: the message is a PENDING row a
+     * moment later and is on screen, so leaving the text in the box would show
+     * it twice. When there is no row, because the send was refused, the text
+     * comes back; see [giveBack].
      */
     fun onSend() {
         val text = _draft.value.trim()
         if (text.isEmpty()) return
-        val body = outgoingBody(text, _replyTo.value)
+        val quote = _replyTo.value
+        val body = outgoingBody(text, quote)
         if (!MessagePacket.isSendable(body)) return
 
         val target = peerId.value
         _draft.value = ""
         _replyTo.value = null
-        viewModelScope.launch {
+        launchAction {
             when (val result = coordinator.send(body = body, recipientHexId = target)) {
-                is SendResult.Rejected -> _errors.value = context.getString(sendFailureText(result.reason))
+                is SendResult.Rejected -> {
+                    giveBack(target, Draft(text, quote))
+                    _errors.value = context.getString(sendFailureText(result.reason))
+                }
                 // Only long, fragmented text can fail outright; a short message
                 // with nobody in range is Pending and goes out later.
                 is SendResult.Failed -> _errors.value = context.getString(sendFailureText(result.reason))
                 SendResult.Pending, SendResult.Sent -> Unit
             }
+        }
+    }
+
+    /**
+     * Returns the text of a refused send to the box of the thread it was written
+     * in, above anything typed since. The user may have switched threads.
+     */
+    private fun giveBack(target: String?, unsent: Draft) {
+        if (peerId.value == target) {
+            val merged = unsent.above(Draft(_draft.value, _replyTo.value))
+            _draft.value = merged.text
+            _replyTo.value = merged.replyTo
+        } else {
+            drafts.giveBack(conversationIdFor(target), unsent)
         }
     }
 
@@ -288,7 +326,7 @@ class ChatViewModel @Inject constructor(
         if (_isPreparingImage.value) return
         val target = peerId.value
 
-        viewModelScope.launch {
+        launchAction {
             _isPreparingImage.value = true
             val scaled = try {
                 imageScaler.scale(uri)
@@ -298,7 +336,7 @@ class ChatViewModel @Inject constructor(
 
             if (scaled == null) {
                 _errors.value = context.getString(R.string.chat_image_prepare_failed)
-                return@launch
+                return@launchAction
             }
 
             when (val result = coordinator.sendImage(scaled.jpeg, target)) {
@@ -319,7 +357,7 @@ class ChatViewModel @Inject constructor(
      * needs a message of its own.
      */
     fun onResend(messageId: String) {
-        viewModelScope.launch {
+        launchAction {
             when (val result = coordinator.resend(messageId)) {
                 is SendResult.Rejected -> _errors.value = context.getString(sendFailureText(result.reason))
                 is SendResult.Failed -> _errors.value = context.getString(sendFailureText(result.reason))
@@ -333,7 +371,7 @@ class ChatViewModel @Inject constructor(
      * `canDeleteLocally` allows, so a refusal here means the row went first.
      */
     fun onDelete(messageId: String) {
-        viewModelScope.launch {
+        launchAction {
             if (!coordinator.deleteLocally(messageId)) {
                 _errors.value = context.getString(R.string.chat_delete_failed)
             }
@@ -344,7 +382,7 @@ class ChatViewModel @Inject constructor(
     fun onDeleteChat() {
         val peer = peerId.value
         clearDraft()
-        viewModelScope.launch { coordinator.deleteChat(peer) }
+        launchAction { coordinator.deleteChat(peer) }
     }
 
     /**
@@ -357,7 +395,7 @@ class ChatViewModel @Inject constructor(
         clearDraft()
         // A forgotten contact comes back as a stranger; nobody asked to hear about one.
         rangeWatch.setWatched(peer, false)
-        viewModelScope.launch { coordinator.forgetPeer(peer) }
+        launchAction { coordinator.forgetPeer(peer) }
     }
 
     /**
@@ -389,7 +427,7 @@ class ChatViewModel @Inject constructor(
      * under the contact's file name. The title is looked up for the same reason.
      */
     fun onExport(uri: Uri, peer: String?) {
-        viewModelScope.launch {
+        launchAction {
             val title = when (peer) {
                 null -> EVERYONE
                 else -> peers.findPeer(peer)?.preferredName?.let { peerLabel(it, peer) } ?: peer
@@ -450,7 +488,7 @@ class ChatViewModel @Inject constructor(
      */
     fun onRename(input: String) {
         val peer = peerId.value ?: return
-        viewModelScope.launch { peers.rename(peer, input) }
+        launchAction { peers.rename(peer, input) }
     }
 
     /**
@@ -459,7 +497,7 @@ class ChatViewModel @Inject constructor(
      */
     fun onSetBlocked(blocked: Boolean) {
         val peer = peerId.value ?: return
-        viewModelScope.launch {
+        launchAction {
             peers.block(peer, blocked)
             // Whatever it last said stays in the shade otherwise.
             if (blocked) coordinator.withdrawNotification(directConversationId(peer))
@@ -469,7 +507,7 @@ class ChatViewModel @Inject constructor(
     /** Sets this thread's disappearing timer; null turns it off. */
     fun onSetDisappearing(millis: Long?) {
         val peer = peerId.value
-        viewModelScope.launch { coordinator.setDisappearing(peer, millis) }
+        launchAction { coordinator.setDisappearing(peer, millis) }
     }
 
     /**
@@ -478,7 +516,7 @@ class ChatViewModel @Inject constructor(
      */
     fun onSetMuted(muted: Boolean) {
         val peer = peerId.value ?: return
-        viewModelScope.launch { messages.setMuted(directConversationId(peer), peer, muted) }
+        launchAction { messages.setMuted(directConversationId(peer), peer, muted) }
     }
 
     /**
@@ -494,6 +532,7 @@ class ChatViewModel @Inject constructor(
         peer?.let(::directConversationId) ?: BROADCAST_CONVERSATION_ID
 
     private companion object {
+        const val TAG = "ChatViewModel"
         const val EVERYONE = "Everyone"
         const val STOP_TIMEOUT_MS = 5_000L
     }

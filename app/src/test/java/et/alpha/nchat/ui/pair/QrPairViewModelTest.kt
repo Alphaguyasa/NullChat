@@ -106,4 +106,17 @@ class QrPairViewModelTest {
         assertTrue(viewModel.state.value.outcome is ScanOutcome.Paired)
         coVerify(exactly = 1) { peers.markVerified(any(), any()) }
     }
+
+    @Test
+    fun `a contact that cannot be stored is reported, and the next frame tries again`() = runTest(dispatcher) {
+        coEvery { peers.markVerified(any(), any()) } throws IllegalStateException("database or disk is full")
+        viewModel.onScanned(them.toPairingUri())
+        advanceUntilIdle()
+        assertEquals(ScanOutcome.NotSaved, viewModel.state.value.outcome)
+
+        coEvery { peers.markVerified(any(), any()) } returns true
+        viewModel.onScanned(them.toPairingUri())
+        advanceUntilIdle()
+        assertTrue(viewModel.state.value.outcome is ScanOutcome.Paired)
+    }
 }

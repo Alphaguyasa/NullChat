@@ -282,6 +282,7 @@ private fun Scanner(
                     ScanOutcome.Ourselves -> stringResource(R.string.pair_scanned_self)
                     ScanOutcome.NotAPairingCode -> stringResource(R.string.pair_scanned_unknown)
                     ScanOutcome.CodesDontMatch -> stringResource(R.string.pair_scanned_mismatch)
+                    ScanOutcome.NotSaved -> stringResource(R.string.pair_scanned_not_saved)
                     else -> null
                 }
                 if (message != null) {
