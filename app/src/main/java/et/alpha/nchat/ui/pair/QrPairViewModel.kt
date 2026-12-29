@@ -13,6 +13,7 @@ import et.alpha.nchat.mesh.protocol.parsePairingUri
 import et.alpha.nchat.mesh.protocol.toPairingUri
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -38,6 +39,9 @@ sealed interface ScanOutcome {
      * the air, so it was altered. Nothing is saved.
      */
     data object CodesDontMatch : ScanOutcome
+
+    /** A good code, but the contact could not be stored: the phone is probably full. */
+    data object NotSaved : ScanOutcome
 }
 
 data class QrPairState(
@@ -121,6 +125,11 @@ class QrPairViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 savePaired(announcement)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Room throws on a full disk, and leaving here it would close the app.
+                _state.update { it.copy(outcome = ScanOutcome.NotSaved) }
             } finally {
                 // A save that failed leaves the screen scanning, so let the
                 // next frame try again rather than ignoring the camera forever.

@@ -63,12 +63,22 @@ import kotlinx.coroutines.launch
  * lie the delivery label must never tell. A relayed packet has no row here,
  * and [markSent] leaves it alone.
  *
+ * A write that throws (a full disk) is skipped. The packets are gone either way,
+ * and the caller is the collector that greets every new peer: an exception
+ * leaving here would end it, and the phone would meet nobody until a restart.
+ *
  * @return how many of our rows were moved to SENT.
  */
 internal suspend fun markFlushed(delivered: List<Packet>, markSent: suspend (String) -> Boolean): Int {
     var marked = 0
     for (packet in delivered) {
-        if (markSent(packet.messageId.toHexId())) marked++
+        try {
+            if (markSent(packet.messageId.toHexId())) marked++
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // The row stays `queued` until the expiry sweep; see above.
+        }
     }
     return marked
 }
@@ -486,14 +496,6 @@ class MeshCoordinator @Inject constructor(
     }
 
     /**
-     * Fails PENDING rows the forward queue has given up on, at start and then
-     * every [EXPIRY_SWEEP_MILLIS].
-     *
-     * Periodic rather than only at start, because the service runs for days: a
-     * message composed on Monday would otherwise stay `queued` until whenever
-     * the process next happened to restart.
-     */
-    /**
      * Once per start: new activity is stamped by this phone's clock, so only
      * rows written before that, or before this clock was set back, need it.
      */
@@ -502,10 +504,25 @@ class MeshCoordinator @Inject constructor(
         if (repaired > 0) Log.i(TAG, "$repaired thread(s) had activity in the future")
     }
 
+    /**
+     * Fails PENDING rows the forward queue has given up on, at start and then
+     * every [EXPIRY_SWEEP_MILLIS].
+     *
+     * Periodic rather than only at start, because the service runs for days: a
+     * message composed on Monday would otherwise stay `queued` until whenever
+     * the process next happened to restart. A failed pass is retried on the next
+     * tick for the same reason; see [sweepDisappearing].
+     */
     private fun expireStalePending() = scope.launch {
         while (true) {
-            val expired = messages.expirePendingOutgoing(pendingExpiryCutoff(System.currentTimeMillis()))
-            if (expired > 0) Log.i(TAG, "$expired queued message(s) expired undelivered")
+            try {
+                val expired = messages.expirePendingOutgoing(pendingExpiryCutoff(System.currentTimeMillis()))
+                if (expired > 0) Log.i(TAG, "$expired queued message(s) expired undelivered")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "expiry sweep failed: ${e::class.simpleName}")
+            }
             delay(EXPIRY_SWEEP_MILLIS)
         }
     }

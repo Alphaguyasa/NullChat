@@ -47,4 +47,22 @@ class DraftsTest {
         assertEquals(Draft(), drafts.swap(leaving = "x", draft = Draft(), entering = "a"))
         assertEquals(Draft("3"), drafts.swap(leaving = "a", draft = Draft(), entering = "c"))
     }
+
+    @Test
+    fun `a refused send goes back above what its thread holds`() {
+        val drafts = Drafts()
+        drafts.swap(leaving = "a", draft = Draft("typed since"), entering = "b")
+
+        drafts.giveBack("a", Draft("refused", "quoted"))
+
+        assertEquals(
+            Draft("refused\ntyped since", "quoted"),
+            drafts.swap(leaving = "b", draft = Draft(), entering = "a"),
+        )
+    }
+
+    @Test
+    fun `a refused send goes back unchanged to an empty box`() {
+        assertEquals(Draft("refused", "quoted"), Draft("refused", "quoted").above(Draft()))
+    }
 }

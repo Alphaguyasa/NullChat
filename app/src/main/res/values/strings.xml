@@ -75,6 +75,7 @@
     <string name="pair_scanned_self">That is your own code.</string>
     <string name="pair_scanned_unknown">That is not an NChat pairing code.</string>
     <string name="pair_scanned_mismatch">Codes don\'t match. This code is not the one their phone sends nearby, so it was not saved.</string>
+    <string name="pair_scanned_not_saved">The contact could not be saved. This phone\'s storage may be full.</string>
     <string name="pair_verified">Verified %1$s</string>
     <string name="pair_compare_hint">Check these words match the ones on their screen.</string>
     <string name="pair_scan_another">Scan another</string>
@@ -120,6 +121,7 @@
     <string name="chat_delete_chat_title">Delete this chat?</string>
     <string name="chat_delete_chat_body">Every message in it is removed from this phone only. Anyone who received them keeps their copy. Your messages still waiting to be sent stay until they go.</string>
     <string name="chat_image_prepare_failed">That image could not be prepared for sending.</string>
+    <string name="chat_change_not_saved">That could not be saved. This phone\'s storage may be full.</string>
     <string name="chat_delete_failed">That message could not be deleted.</string>
     <string name="chat_export_saved">Chat saved.</string>
     <string name="chat_export_failed">The chat could not be saved.</string>
@@ -180,6 +182,7 @@
     <string name="send_failure_text_too_long">This message is too long to send. Split it into shorter ones.</string>
     <string name="send_failure_image_too_large">This image is too large to send, even after shrinking it.</string>
     <string name="send_failure_image_not_saved">Could not save the image on this phone.</string>
+    <string name="send_failure_not_saved">Not sent: the message could not be saved. This phone\'s storage may be full.</string>
     <string name="send_failure_not_prepared">Could not prepare the message for sending.</string>
     <string name="send_failure_no_key">No encryption key for this person yet. Try again once they have been in range, or pair by QR code.</string>
     <string name="send_failure_nobody_in_range">Nobody was in range for long enough to receive it.</string>

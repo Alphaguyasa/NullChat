@@ -3,6 +3,12 @@ package et.alpha.nchat.ui.chat
 /** A thread's unsent text and the quote it would carry. */
 internal data class Draft(val text: String = "", val replyTo: String? = null) {
     val isEmpty: Boolean get() = text.isEmpty() && replyTo == null
+
+    /** This draft with [later], typed after it, underneath. One quote fits; the newer choice wins. */
+    fun above(later: Draft): Draft = Draft(
+        text = if (later.text.isBlank()) text else text.trimEnd() + "\n" + later.text,
+        replyTo = later.replyTo ?: replyTo,
+    )
 }
 
 /**
@@ -37,6 +43,11 @@ internal class Drafts(private val capacity: Int = DEFAULT_CAPACITY) {
         if (leaving == entering) return draft
         if (draft.isEmpty) held.remove(leaving) else held[leaving] = draft
         return held.remove(entering) ?: Draft()
+    }
+
+    /** Puts [unsent] back for [conversation], a thread not on screen, above what it already holds. */
+    fun giveBack(conversation: String, unsent: Draft) {
+        held[conversation] = unsent.above(held[conversation] ?: Draft())
     }
 
     val size: Int get() = held.size

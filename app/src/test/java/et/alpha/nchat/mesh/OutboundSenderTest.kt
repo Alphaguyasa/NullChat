@@ -153,6 +153,54 @@ class OutboundSenderTest {
         assertEquals(1, onAir.size)
     }
 
+    /** What Room does when the phone has no storage left. */
+    private fun fullDisk() {
+        coEvery {
+            messages.recordOutgoing(any(), any(), any(), any(), any(), any(), any(), any())
+        } throws IllegalStateException("database or disk is full")
+    }
+
+    @Test
+    fun `text that cannot be stored is refused, not sent and not thrown`() = runTest {
+        fullDisk()
+        val long = "a long message ".repeat(20)
+
+        for (body in listOf("hello", long)) {
+            assertEquals(
+                SendResult.Rejected(SendFailure.NOT_SAVED),
+                sender().sendText(body, mayaHex, replaces = null),
+            )
+        }
+        assertTrue(onAir.isEmpty(), "a message went out that the thread knows nothing about")
+    }
+
+    @Test
+    fun `an image that cannot be stored leaves no file behind`() = runTest {
+        fullDisk()
+        assertEquals(SendResult.Rejected(SendFailure.NOT_SAVED), sender().sendImage(JPEG, mayaHex, replaces = null))
+
+        assertTrue(onAir.isEmpty())
+        coVerify(exactly = 1) { attachments.delete(any()) }
+    }
+
+    @Test
+    fun `a resend that cannot be stored keeps the failed message and its image`() = runTest {
+        rows["old"] = failed("old", attachment = "old.jpg")
+        fullDisk()
+        assertEquals(SendResult.Rejected(SendFailure.NOT_SAVED), sender().resend("old"))
+
+        assertEquals(DeliveryState.FAILED, rows.getValue("old").deliveryState)
+        coVerify(exactly = 0) { attachments.delete("old.jpg") }
+    }
+
+    @Test
+    fun `a message that left counts as sent even if its row cannot be updated`() = runTest {
+        coEvery { messages.markSent(any()) } throws IllegalStateException("database or disk is full")
+
+        assertEquals(SendResult.Sent, sender().sendText("hello", mayaHex, replaces = null))
+        assertEquals(1, onAir.size)
+    }
+
     private fun failed(id: String, attachment: String? = null) = MessageEntity(
         id = id,
         conversationId = directConversationId(mayaHex),

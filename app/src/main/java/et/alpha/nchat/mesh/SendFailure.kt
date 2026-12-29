@@ -21,6 +21,9 @@ enum class SendFailure {
     /** The image could not be written to app storage. */
     IMAGE_NOT_SAVED,
 
+    /** The message row could not be written, usually because the phone's storage is full. */
+    NOT_SAVED,
+
     /** Sealing or splitting the payload failed. */
     NOT_PREPARED,
 
