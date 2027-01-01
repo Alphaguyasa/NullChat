@@ -21,6 +21,8 @@ data class ConversationSummary(
     val unreadCount: Int,
     val lastMessageBody: String?,
     val lastMessageAt: Long?,
+    /** The last message is a picture, whose body is empty: the list needs a word for it. */
+    val lastMessageIsImage: Boolean = false,
 )
 
 @Dao
@@ -63,7 +65,10 @@ interface ConversationDao {
              WHERE m.conversationId = c.id
              ORDER BY m.receivedAt DESC, m.id DESC LIMIT 1) AS lastMessageBody,
             (SELECT MAX(m.receivedAt) FROM messages m
-             WHERE m.conversationId = c.id) AS lastMessageAt
+             WHERE m.conversationId = c.id) AS lastMessageAt,
+            COALESCE((SELECT m.attachmentFile IS NOT NULL FROM messages m
+             WHERE m.conversationId = c.id
+             ORDER BY m.receivedAt DESC, m.id DESC LIMIT 1), 0) AS lastMessageIsImage
         FROM conversations c
         ORDER BY c.lastActivityAt DESC, c.id ASC
         """,

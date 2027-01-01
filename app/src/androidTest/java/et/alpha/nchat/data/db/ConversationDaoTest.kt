@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
@@ -79,6 +81,17 @@ class ConversationDaoTest {
         assertEquals(T0 + 30, summary.lastMessageAt)
     }
 
+    // A picture has an empty body, which the list drew as a blank line.
+    @Test
+    fun saysWhenTheLastMessageIsAnImage() = runTest {
+        conversations.insert(conversation(id = convoId))
+        messages.insert(message(id = "a", timestamp = T0, body = "").copy(attachmentFile = "a.jpg"))
+        assertTrue(conversations.observeSummaries().first().single().lastMessageIsImage)
+
+        messages.insert(message(id = "b", timestamp = T0 + 10))
+        assertFalse(conversations.observeSummaries().first().single().lastMessageIsImage)
+    }
+
     @Test
     fun summarisesAnEmptyThreadWithoutInventingAMessage() = runTest {
         conversations.insert(conversation(id = convoId))
@@ -89,6 +102,7 @@ class ConversationDaoTest {
         assertEquals(0, summary.unreadCount)
         assertNull(summary.lastMessageBody)
         assertNull(summary.lastMessageAt)
+        assertFalse(summary.lastMessageIsImage)
     }
 
     @Test
