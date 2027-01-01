@@ -74,6 +74,7 @@
     <string name="pair_camera_rationale">Pairing needs the camera to read the other phone\'s code. Nothing is recorded, and no image leaves this device.</string>
     <string name="pair_camera_grant">Allow camera</string>
     <string name="pair_camera_blocked">If Android does not ask any more, allow the camera in Settings: open Permissions, then Camera.</string>
+    <string name="pair_camera_failed">The camera did not start. Close other apps that use it, then open this screen again. The other phone can still scan your code above.</string>
     <string name="pair_scanned_self">That is your own code.</string>
     <string name="pair_scanned_unknown">That is not an NChat pairing code.</string>
     <string name="pair_scanned_mismatch">Codes don\'t match. This code is not the one their phone sends nearby, so it was not saved.</string>
