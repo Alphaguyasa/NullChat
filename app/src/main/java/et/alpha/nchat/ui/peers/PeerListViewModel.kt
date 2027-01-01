@@ -68,6 +68,8 @@ data class PeerRow(
     val lastRelayAt: Long? = null,
     /** When this phone last heard from the peer, by its own clock; 0 if never. */
     val lastSeenAt: Long = 0L,
+    /** [lastMessage] is a picture, so it has no text to show. */
+    val lastMessageIsImage: Boolean = false,
 ) {
     val isBroadcast: Boolean get() = peerId == null
 
@@ -248,6 +250,7 @@ class PeerListViewModel @Inject constructor(
                 hops = if (peer.id in online) DIRECT_HOPS else observedHops[peer.id],
                 lastRelayAt = relayedAt[peer.id],
                 lastSeenAt = peer.lastSeenAt,
+                lastMessageIsImage = summary?.lastMessageIsImage ?: false,
             )
         }.sortedWith(peerRowOrder)
 
@@ -269,6 +272,7 @@ class PeerListViewModel @Inject constructor(
         isOnline = onlineCount > 0,
         lastMessage = this?.lastMessageBody?.let(Quote::replyText),
         unreadCount = this?.unreadCount ?: 0,
+        lastMessageIsImage = this?.lastMessageIsImage ?: false,
     )
 
     private companion object {

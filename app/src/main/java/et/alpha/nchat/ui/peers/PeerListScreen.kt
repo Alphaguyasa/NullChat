@@ -364,7 +364,9 @@ internal fun PeerRowItem(
                     UnverifiedBadge()
                 }
             }
-            val subtitle = row.lastMessage ?: when {
+            val subtitle = when {
+                row.lastMessageIsImage -> stringResource(R.string.peers_last_image)
+                row.lastMessage != null -> row.lastMessage
                 row.isBroadcast && row.isOnline -> stringResource(R.string.peers_everyone_in_range)
                 // Not "Everyone in range" regardless, which is what this used to
                 // say: with nobody around it claimed an audience that does not
@@ -509,13 +511,31 @@ private fun visibleRows(roster: List<PeerRow>): List<VisibleRow> {
         lastRoster = roster
     }
 
+    return withDeparting(roster, departing.values, onExitFinished = { departing.remove(it) })
+}
+
+/**
+ * [roster] with the [departing] rows put back where they last were.
+ *
+ * A departing row whose peer is in the roster again is left out. Its entry is
+ * only dropped after this composition, so for one frame both were in the list
+ * under the same key, which LazyColumn answers by throwing: a peer that came
+ * back while its row was fading closed the app. A row that had scrolled away
+ * before it finished fading waited there for the whole session.
+ */
+internal fun withDeparting(
+    roster: List<PeerRow>,
+    departing: Collection<IndexedValue<PeerRow>>,
+    onExitFinished: (key: String) -> Unit = {},
+): List<VisibleRow> {
+    val present = roster.mapTo(mutableSetOf()) { it.key }
     val visible = roster.mapTo(mutableListOf()) { row ->
         VisibleRow(row = row, isPresent = true, onExitFinished = {})
     }
-    departing.values.sortedBy { it.index }.forEach { (index, row) ->
+    departing.filter { it.value.key !in present }.sortedBy { it.index }.forEach { (index, row) ->
         visible.add(
             index.coerceAtMost(visible.size),
-            VisibleRow(row = row, isPresent = false, onExitFinished = { departing.remove(row.key) }),
+            VisibleRow(row = row, isPresent = false, onExitFinished = { onExitFinished(row.key) }),
         )
     }
     return visible
@@ -548,14 +568,14 @@ private fun radarPeers(rows: List<PeerRow>): List<RadarPeer> = remember(rows) {
 }
 
 /** One row as the list should draw it right now. */
-private data class VisibleRow(
+internal data class VisibleRow(
     val row: PeerRow,
     /** False for a peer that has left the roster and is finishing its exit. */
     val isPresent: Boolean,
     val onExitFinished: () -> Unit,
 )
 
-private val PeerRow.key: String get() = peerId ?: BROADCAST_KEY
+internal val PeerRow.key: String get() = peerId ?: BROADCAST_KEY
 
 private const val BROADCAST_KEY = "__broadcast__"
 private const val RADAR_KEY = "__radar__"

@@ -6,6 +6,7 @@
     <string name="peers_everyone_in_range">Everyone in range</string>
     <string name="peers_nobody_in_range">Nobody in range yet</string>
     <string name="peers_no_messages">No messages yet</string>
+    <string name="peers_last_image">Image</string>
     <string name="chat_in_range">In range</string>
     <string name="chat_out_of_range">Out of range</string>
     <string name="chat_subtitle_disappears">disappears after %1$s</string>
