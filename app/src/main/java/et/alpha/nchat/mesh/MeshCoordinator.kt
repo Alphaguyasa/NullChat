@@ -444,6 +444,7 @@ class MeshCoordinator @Inject constructor(
         failInterruptedTransfers(startedAt)
         expireStalePending()
         collectQueueEvictions()
+        collectBrokenTransfers()
         pullBackFutureThreads()
         sweepDisappearing()
         collectNameChanges()
@@ -503,6 +504,21 @@ class MeshCoordinator @Inject constructor(
     private fun pullBackFutureThreads() = scope.launch {
         val repaired = messages.pullBackFutureActivity()
         if (repaired > 0) Log.i(TAG, "$repaired thread(s) had activity in the future")
+    }
+
+    /** Fails a picture or long text a piece of which the link lost; see `MeshRouter.brokenTransfers`. */
+    private fun collectBrokenTransfers() = scope.launch {
+        router.brokenTransfers.collect { messageId ->
+            try {
+                if (messages.failBroken(messageId.toHexId())) {
+                    Log.i(TAG, "transfer ${Packet.tag(messageId)} lost on the link")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "failing a broken transfer failed: ${e::class.simpleName}")
+            }
+        }
     }
 
     /** Fails the transfers the last process did not live to finish; see [interruptedTransfers]. */

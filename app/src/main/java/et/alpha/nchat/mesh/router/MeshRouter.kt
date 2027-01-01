@@ -1,5 +1,6 @@
 package et.alpha.nchat.mesh.router
 
+import et.alpha.nchat.mesh.protocol.FragmentHeader
 import et.alpha.nchat.mesh.protocol.LinkTokenProof
 import et.alpha.nchat.mesh.protocol.Packet
 import et.alpha.nchat.mesh.protocol.PacketCodec
@@ -111,6 +112,16 @@ class MeshRouter(
      * Empty when there is no queue.
      */
     val queueEvictions: Flow<ByteArray> = forwardQueue?.evictions ?: emptyFlow()
+
+    /**
+     * Ids of our own fragmented messages, one per piece that reached nobody.
+     * A picture with a hole in it cannot be put together, however much of it
+     * arrived, so the message has failed.
+     */
+    private val fragmentsLost = Channel<ByteArray>(Channel.UNLIMITED)
+
+    /** See [fragmentsLost]. Meant for a single collector. */
+    val brokenTransfers: Flow<ByteArray> = fragmentsLost.receiveAsFlow()
 
     /**
      * Deliberately the opposite contract to [deliveries], field for field.
@@ -320,11 +331,18 @@ class MeshRouter(
      * Held like one that found nobody, under the same rules: our own, or a
      * relayed one whose signature checks out. If it did arrive after all, the
      * recipient drops the second copy by its id.
+     *
+     * A fragment is not held: its siblings are long gone when the recipient is
+     * back. Of our own, the message it belonged to is reported instead.
      */
     private fun onUndelivered(bytes: ByteArray) {
         val packet = runCatching { PacketCodec.decode(bytes) }.getOrNull() ?: return
         _failedForwards.incrementAndGet()
         val isOurs = packet.senderId.contentEquals(localId)
+        if (packet.type == PacketType.FRAGMENT) {
+            if (isOurs) FragmentHeader.parse(packet.payload)?.let { fragmentsLost.trySend(it.messageId) }
+            return
+        }
         if (!isOurs && verifier.verify(packet) != Verification.VALID) return
         // Its own coroutine: a full phone refuses the write, and that must not end
         // the collector, and routing with it.
