@@ -50,6 +50,7 @@ class ChatViewModelStorageTest {
             attachments = mockk(relaxed = true),
             foregroundConversation = ForegroundConversation(),
             rangeWatch = mockk<RangeWatchStore> { every { watched } returns MutableStateFlow(emptySet()) },
+            appLock = mockk(relaxed = true),
             context = mockk<Context> { every { getString(any()) } returns MESSAGE },
             transferTracker = mockk<TransferTracker> { every { transfers } returns MutableStateFlow(emptyMap()) },
         )
