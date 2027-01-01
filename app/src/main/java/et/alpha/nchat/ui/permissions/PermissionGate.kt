@@ -35,6 +35,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import et.alpha.nchat.R
 import et.alpha.nchat.ui.theme.NChatTheme
 
@@ -92,6 +94,13 @@ fun PermissionGate(
         }
     }
 
+    // Back from the system's settings page, where the permissions can be granted
+    // too. Only ever lets the user through: anything less keeps the screen it
+    // was on, because a resume says nothing about whether we may ask again.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (MeshPermissions.essential.all { context.isGranted(it) }) state = PermissionState.Granted
+    }
+
     when (val current = state) {
         is PermissionState.Granted -> content()
 
@@ -145,8 +154,8 @@ private fun SettingsScreen(
             Text(stringResource(R.string.permission_open_settings))
         }
         Spacer(Modifier.height(8.dp))
-        // Returning from Settings does not recompose this screen on its own, so
-        // the user needs a way to say "I fixed it" without restarting the app.
+        // Granting in Settings is noticed on the way back. This is for someone
+        // who changed their mind about "don't ask again" there instead.
         OutlinedButton(onClick = onRecheck, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.permission_recheck))
         }
