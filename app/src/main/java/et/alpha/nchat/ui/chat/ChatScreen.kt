@@ -194,15 +194,9 @@ fun ChatScreen(
         if (animate) listState.animateScrollToItem(row) else listState.scrollToItem(row)
     }
 
-    // Follow the tail as messages arrive, which is what a chat log should do.
-    LaunchedEffect(state.rows.size) {
-        if (state.rows.isEmpty()) return@LaunchedEffect
-        // Not while searching: a message arriving would yank the user away from
-        // the match they are reading.
-        if (isSearching) return@LaunchedEffect
-        val tail = state.rows.lastIndex
-        if (animate) listState.animateScrollToItem(tail) else listState.scrollToItem(tail)
-    }
+    // Not while searching: a message arriving would yank the user away from
+    // the match they are reading.
+    FollowTail(listState, state.rows, isPaused = isSearching, animate = animate)
 
     // PickVisualMedia rather than GetContent: it runs in the system photo picker,
     // which needs no storage permission at all and shows only what the user
