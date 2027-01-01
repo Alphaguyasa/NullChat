@@ -3,6 +3,9 @@ package et.alpha.nchat.data.media
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
 import android.util.Log
@@ -76,11 +79,13 @@ class ImageScaler @Inject constructor(
         val sampled = decodeSampled(uri, bounds) ?: return@withContext null
         val rotated = applyOrientation(uri, sampled)
         val scaled = resize(rotated)
+        val opaque = onWhite(scaled)
 
-        compress(scaled).also {
+        compress(opaque).also {
             // Recycled explicitly rather than left to the GC: these are the two
             // largest allocations in the app and a picker used repeatedly will
             // OOM long before a finalizer runs.
+            if (opaque !== scaled) opaque.recycle()
             if (scaled !== rotated) scaled.recycle()
             if (rotated !== sampled) rotated.recycle()
             sampled.recycle()
@@ -122,7 +127,7 @@ class ImageScaler @Inject constructor(
     }.onFailure { Log.w(TAG, "could not decode image: ${it.message}") }.getOrNull()
 
     /**
-     * Applies the EXIF rotation the camera recorded.
+     * Applies the EXIF rotation, and mirroring, the camera recorded.
      *
      * Without this a photo taken in portrait arrives sideways, because the
      * sensor wrote it in landscape and left a rotation tag rather than rotating
@@ -130,24 +135,20 @@ class ImageScaler @Inject constructor(
      * to be baked in here.
      */
     private fun applyOrientation(uri: Uri, bitmap: Bitmap): Bitmap {
-        val degrees = runCatching {
+        val turn = runCatching {
             context.contentResolver.openInputStream(uri)?.use { stream ->
-                when (
-                    ExifInterface(stream).getAttributeInt(
-                        ExifInterface.TAG_ORIENTATION,
-                        ExifInterface.ORIENTATION_NORMAL,
-                    )
-                ) {
-                    ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-                    ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-                    ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-                    else -> 0f
-                }
-            } ?: 0f
-        }.getOrDefault(0f)
+                ExifInterface(stream).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL,
+                )
+            }
+        }.getOrNull().let { ImagePolicy.turnFor(it ?: ExifInterface.ORIENTATION_NORMAL) }
 
-        if (degrees == 0f) return bitmap
-        val matrix = android.graphics.Matrix().apply { postRotate(degrees) }
+        if (turn.degrees == 0 && !turn.isMirrored) return bitmap
+        val matrix = Matrix().apply {
+            if (turn.isMirrored) setScale(-1f, 1f)
+            postRotate(turn.degrees.toFloat())
+        }
         return runCatching {
             Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
         }.getOrDefault(bitmap)
@@ -157,6 +158,22 @@ class ImageScaler @Inject constructor(
         val (width, height) = ImagePolicy.scaledDimensions(bitmap.width, bitmap.height)
         if (width == bitmap.width && height == bitmap.height) return bitmap
         return Bitmap.createScaledBitmap(bitmap, width, height, true)
+    }
+
+    /**
+     * Puts a picture with see-through parts on white.
+     *
+     * JPEG has no transparency and turns those parts black, which made a logo or
+     * a drawing with black lines on a transparent background a black rectangle.
+     */
+    private fun onWhite(bitmap: Bitmap): Bitmap {
+        if (!bitmap.hasAlpha()) return bitmap
+        val opaque = Bitmap.createBitmap(bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888)
+        Canvas(opaque).apply {
+            drawColor(Color.WHITE)
+            drawBitmap(bitmap, 0f, 0f, null)
+        }
+        return opaque
     }
 
     /**
