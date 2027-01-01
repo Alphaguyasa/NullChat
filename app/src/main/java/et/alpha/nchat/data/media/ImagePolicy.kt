@@ -101,6 +101,27 @@ object ImagePolicy {
     fun displaySampleSize(width: Int, height: Int): Int? =
         if (width <= 0 || height <= 0) null else sampleSizeFor(width, height, MAX_DECODED_DIMENSION / 2)
 
+    /** How to turn stored pixels upright: mirrored left to right first, then [degrees] clockwise. */
+    data class Turn(val degrees: Int, val isMirrored: Boolean)
+
+    /**
+     * What an EXIF orientation tag asks for; an unknown value asks for nothing.
+     *
+     * All eight values, not only the three plain rotations: some front cameras
+     * save a selfie mirrored, and 5 and 7 are also a quarter turn, so leaving
+     * them out sent those pictures lying on their side.
+     */
+    fun turnFor(exifOrientation: Int): Turn = when (exifOrientation) {
+        2 -> Turn(0, isMirrored = true)
+        3 -> Turn(180, isMirrored = false)
+        4 -> Turn(180, isMirrored = true)
+        5 -> Turn(270, isMirrored = true)
+        6 -> Turn(90, isMirrored = false)
+        7 -> Turn(90, isMirrored = true)
+        8 -> Turn(270, isMirrored = false)
+        else -> Turn(0, isMirrored = false)
+    }
+
     /** Whether an image of [encodedSize] is within every limit above. */
     fun fits(encodedSize: Int): Boolean =
         encodedSize in 1..MAX_ENCODED_BYTES && fragmentCount(encodedSize) <= MAX_FRAGMENTS

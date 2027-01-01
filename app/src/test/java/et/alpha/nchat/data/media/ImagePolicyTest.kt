@@ -224,4 +224,36 @@ class ImagePolicyTest {
     }
 
     // endregion
+
+    /** Where the stored top-left pixel's right-hand and lower neighbours end up, per the EXIF table. */
+    @Test
+    fun `every EXIF orientation is turned upright`() {
+        // Screen directions of the stored x and y axes, y pointing down.
+        val expected = mapOf(
+            1 to ((1 to 0) to (0 to 1)),
+            2 to ((-1 to 0) to (0 to 1)),
+            3 to ((-1 to 0) to (0 to -1)),
+            4 to ((1 to 0) to (0 to -1)),
+            5 to ((0 to 1) to (1 to 0)),
+            6 to ((0 to 1) to (-1 to 0)),
+            7 to ((0 to -1) to (-1 to 0)),
+            8 to ((0 to -1) to (1 to 0)),
+        )
+        expected.forEach { (orientation, axes) ->
+            val turn = ImagePolicy.turnFor(orientation)
+            fun apply(x: Int, y: Int): Pair<Int, Int> {
+                var point = (if (turn.isMirrored) -x else x) to y
+                repeat(turn.degrees / 90) { point = -point.second to point.first }
+                return point
+            }
+            assertEquals(axes, apply(1, 0) to apply(0, 1), "orientation $orientation")
+        }
+    }
+
+    @Test
+    fun `an unknown EXIF orientation leaves the picture alone`() {
+        listOf(0, 9, -1).forEach {
+            assertEquals(ImagePolicy.Turn(0, isMirrored = false), ImagePolicy.turnFor(it))
+        }
+    }
 }
