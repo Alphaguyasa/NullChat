@@ -441,6 +441,7 @@ class MeshCoordinator @Inject constructor(
         collectIncoming()
         collectPeers()
         collectLinkProofs()
+        failInterruptedTransfers(startedAt)
         expireStalePending()
         collectQueueEvictions()
         pullBackFutureThreads()
@@ -504,6 +505,20 @@ class MeshCoordinator @Inject constructor(
         if (repaired > 0) Log.i(TAG, "$repaired thread(s) had activity in the future")
     }
 
+    /** Fails the transfers the last process did not live to finish; see [interruptedTransfers]. */
+    private fun failInterruptedTransfers(startedAt: Long) = scope.launch {
+        try {
+            val interrupted = messages.conversationsWithPendingOutgoing()
+                .flatMap { interruptedTransfers(messages.pendingOutgoingIn(it), startedAt) }
+            val failed = messages.failOutgoing(interrupted.map { it.id })
+            if (failed > 0) Log.i(TAG, "$failed transfer(s) ended with the last process")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "failing interrupted transfers failed: ${e::class.simpleName}")
+        }
+    }
+
     /**
      * Fails PENDING rows the forward queue has given up on, at start and then
      * every [EXPIRY_SWEEP_MILLIS].
@@ -537,7 +552,7 @@ class MeshCoordinator @Inject constructor(
     private fun collectQueueEvictions() = scope.launch {
         router.queueEvictions.collect { messageId ->
             try {
-                if (messages.failEvictedOutgoing(listOf(messageId.toHexId())) > 0) {
+                if (messages.failOutgoing(listOf(messageId.toHexId())) > 0) {
                     Log.i(TAG, "queued message ${Packet.tag(messageId)} evicted undelivered")
                 }
             } catch (e: CancellationException) {

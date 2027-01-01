@@ -54,12 +54,13 @@ class HoldUntilKeyedTest {
         isOutgoing: Boolean = true,
         body: String = "hi",
         attachmentFile: String? = null,
+        timestamp: Long = 0L,
     ) = MessageEntity(
         id = id,
         conversationId = conversationId,
         senderId = "ffffffffffffffff",
         body = body,
-        timestamp = 0L,
+        timestamp = timestamp,
         deliveryState = state,
         isOutgoing = isOutgoing,
         attachmentFile = attachmentFile,
@@ -92,5 +93,25 @@ class HoldUntilKeyedTest {
         val ready = releasablePeers(threads) { it != sam }
 
         assertEquals(keyed, ready)
+    }
+
+    @Test
+    fun `a picture or long text cut off by the end of the process is failed at the next start`() {
+        val long = "x".repeat(MessagePacket.MAX_TEXT_BYTES)
+        val rows = listOf(
+            row("image", attachmentFile = "x.jpg", timestamp = 900L),
+            row("long", body = long, timestamp = 900L),
+            row("image to everyone", BROADCAST_CONVERSATION_ID, attachmentFile = "y.jpg", timestamp = 900L),
+            // Short text waits in the forward queue, which outlives the process.
+            row("queued text", timestamp = 900L),
+            row("sent before", state = DeliveryState.SENT, attachmentFile = "z.jpg", timestamp = 900L),
+            // Being sent by this process right now.
+            row("under way", attachmentFile = "w.jpg", timestamp = 1000L),
+        )
+
+        assertEquals(
+            listOf("image", "long", "image to everyone"),
+            interruptedTransfers(rows, startedAt = 1000L).map { it.id },
+        )
     }
 }
