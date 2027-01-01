@@ -202,9 +202,14 @@ fun ChatScreen(
     // which needs no storage permission at all and shows only what the user
     // explicitly chooses. READ_MEDIA_IMAGES would mean asking for the whole
     // gallery to send one picture.
+    //
+    // The thread is the one the picker was opened from, not the one showing when
+    // it returns: a notification tapped meanwhile opens another chat. Saveable,
+    // because Android may kill the app behind the picker.
+    var pictureFor by rememberSaveable { mutableStateOf<String?>(null) }
     val picker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia(),
-    ) { uri -> uri?.let(viewModel::onImagePicked) }
+    ) { uri -> uri?.let { viewModel.onImagePicked(it, pictureFor) } }
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -287,14 +292,17 @@ fun ChatScreen(
     }
     // CreateDocument rather than writing to Downloads: the system picker is the
     // user choosing the place, and it needs no storage permission.
+    // Of the thread the dialog was confirmed in, as `pictureFor` above.
+    var exportOf by rememberSaveable { mutableStateOf<String?>(null) }
     val exporter = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument(ChatExport.MIME_TYPE),
-    ) { uri -> uri?.let { viewModel.onExport(it, peerId) } }
+    ) { uri -> uri?.let { viewModel.onExport(it, exportOf) } }
     var isExporting by rememberSaveable { mutableStateOf(false) }
     if (isExporting) {
         ExportDialog(
             onConfirm = {
                 isExporting = false
+                exportOf = peerId
                 exporter.launch(viewModel.exportFileName())
             },
             onDismiss = { isExporting = false },
@@ -517,6 +525,7 @@ fun ChatScreen(
                 onDraftChange = viewModel::onDraftChange,
                 onSend = viewModel::onSend,
                 onPickImage = {
+                    pictureFor = peerId
                     picker.launch(
                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
                     )

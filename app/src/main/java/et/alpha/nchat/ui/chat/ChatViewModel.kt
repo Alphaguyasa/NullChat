@@ -333,10 +333,14 @@ class ChatViewModel @Inject constructor(
      * Scaling first, off the main thread, is what keeps a 12-megapixel pick from
      * either freezing the UI or being handed to a mesh that cannot carry it —
      * see `ImagePolicy` for why the ceiling is where it is.
+     *
+     * Takes the thread explicitly, like [onExport]: if the process died while the
+     * picker was open, the result arrives before [bind] has re-pointed this
+     * ViewModel. Reading the bound thread then sent a picture meant for one
+     * contact to everyone in range.
      */
-    fun onImagePicked(uri: Uri) {
+    fun onImagePicked(uri: Uri, target: String?) {
         if (_isPreparingImage.value) return
-        val target = peerId.value
 
         launchAction {
             _isPreparingImage.value = true
