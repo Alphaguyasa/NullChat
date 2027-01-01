@@ -112,6 +112,11 @@ class NearbyTransport(
 
     override val connectedPeers: StateFlow<Set<String>> = _connectedPeers.asStateFlow()
 
+    private val inFlight = PayloadsInFlight()
+
+    private val lost = Channel<ByteArray>(Channel.UNLIMITED)
+    override val undelivered: Flow<ByteArray> = lost.receiveAsFlow()
+
     // region Transport
 
     override suspend fun startAdvertising() {
@@ -151,8 +156,13 @@ class NearbyTransport(
             Log.d(TAG, "send to $peerId skipped: not connected")
             return false
         }
-        return runCatching { client.sendPayload(peerId, Payload.fromBytes(bytes)).awaitUnit("send") }
-            .onFailure { Log.w(TAG, "send to $peerId failed (${bytes.size}B): ${it.message}") }
+        val payload = Payload.fromBytes(bytes)
+        inFlight.sending(payload.id, listOf(peerId), bytes)
+        return runCatching { client.sendPayload(peerId, payload).awaitUnit("send") }
+            .onFailure {
+                inFlight.refused(payload.id)
+                Log.w(TAG, "send to $peerId failed (${bytes.size}B): ${it.message}")
+            }
             .isSuccess
     }
 
@@ -161,10 +171,13 @@ class NearbyTransport(
         if (targets.isEmpty()) return 0
         // One call rather than a loop: Nearby fans out a single Payload itself.
         // All-or-nothing, so a failure means nobody got it, not "some did".
+        val payload = Payload.fromBytes(bytes)
+        inFlight.sending(payload.id, targets, bytes)
         return runCatching {
-            client.sendPayload(targets, Payload.fromBytes(bytes)).awaitUnit("broadcast")
+            client.sendPayload(targets, payload).awaitUnit("broadcast")
             targets.size
         }.onFailure {
+            inFlight.refused(payload.id)
             Log.w(TAG, "broadcast to ${targets.size} peer(s) failed: ${it.message}")
         }.getOrDefault(0)
     }
@@ -188,7 +201,10 @@ class NearbyTransport(
             _connectedPeers.value = emptySet()
             previous
         }
-        dropped.forEach { events.trySend(ConnectionEvent.Disconnected(it)) }
+        dropped.forEach { endpointId ->
+            events.trySend(ConnectionEvent.Disconnected(endpointId))
+            giveBack(inFlight.disconnected(endpointId))
+        }
     }
 
     // endregion
@@ -312,6 +328,7 @@ class NearbyTransport(
             Log.i(TAG, "disconnected $endpointId (peer ${tag(peerId)})")
             forget(endpointId)
             events.trySend(ConnectionEvent.Disconnected(endpointId))
+            giveBack(inFlight.disconnected(endpointId))
         }
     }
 
@@ -335,10 +352,15 @@ class NearbyTransport(
         }
 
         override fun onPayloadTransferUpdate(endpointId: String, update: PayloadTransferUpdate) {
-            // BYTES payloads are delivered whole to onPayloadReceived, so success
-            // updates carry no information. Failures are worth knowing about.
-            if (update.status == PayloadTransferUpdate.Status.FAILURE) {
-                Log.w(TAG, "payload transfer to/from $endpointId failed")
+            // Reports on payloads we received come here too; `inFlight` does not
+            // know their ids and ignores them.
+            when (update.status) {
+                PayloadTransferUpdate.Status.SUCCESS -> inFlight.arrived(update.payloadId)
+
+                PayloadTransferUpdate.Status.FAILURE, PayloadTransferUpdate.Status.CANCELED -> {
+                    Log.w(TAG, "payload transfer to/from $endpointId failed")
+                    giveBack(listOfNotNull(inFlight.failed(update.payloadId, endpointId)))
+                }
             }
         }
     }
@@ -362,6 +384,10 @@ class NearbyTransport(
             if (endpointsByPeerId[hex] == endpointId) endpointsByPeerId.remove(hex)
         }
         if (connectedEndpoints.remove(endpointId)) publishConnected()
+    }
+
+    private fun giveBack(payloads: List<ByteArray>) {
+        payloads.forEach { lost.trySend(it) }
     }
 
     /** Must be called while holding [lock]. */

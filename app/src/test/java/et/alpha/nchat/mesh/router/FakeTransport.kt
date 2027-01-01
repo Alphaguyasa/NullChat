@@ -121,9 +121,12 @@ class FakeTransport(
 
     private val inbox = Channel<InboundPayload>(Channel.UNLIMITED)
     private val events = Channel<ConnectionEvent>(Channel.UNLIMITED)
+    private val lost = Channel<ByteArray>(Channel.UNLIMITED)
 
     override val incoming: Flow<InboundPayload> = inbox.receiveAsFlow()
     override val connectionEvents: Flow<ConnectionEvent> = events.receiveAsFlow()
+
+    override val undelivered: Flow<ByteArray> = lost.receiveAsFlow()
 
     private val _connectedPeers = MutableStateFlow<Set<String>>(emptySet())
     override val connectedPeers: StateFlow<Set<String>> = _connectedPeers.asStateFlow()
@@ -158,13 +161,22 @@ class FakeTransport(
         _connectedPeers.value = peers
     }
 
-    override suspend fun send(peerId: String, bytes: ByteArray): Boolean =
-        network.transmit(from = name, to = peerId, bytes = bytes)
+    /** A radio that takes everything and gets nothing across: a neighbour walking away. */
+    var linkIsDying: Boolean = false
 
-    override suspend fun broadcast(bytes: ByteArray): Int =
-        network.neighbours(name).count { peer ->
-            network.transmit(from = name, to = peer, bytes = bytes)
+    override suspend fun send(peerId: String, bytes: ByteArray): Boolean {
+        if (linkIsDying && peerId in network.neighbours(name)) return lost.trySend(bytes).isSuccess
+        return network.transmit(from = name, to = peerId, bytes = bytes)
+    }
+
+    override suspend fun broadcast(bytes: ByteArray): Int {
+        val peers = network.neighbours(name)
+        if (linkIsDying && peers.isNotEmpty()) {
+            lost.trySend(bytes)
+            return peers.size
         }
+        return peers.count { peer -> network.transmit(from = name, to = peer, bytes = bytes) }
+    }
 
     internal fun deliver(from: String, bytes: ByteArray) {
         inbox.trySend(InboundPayload(from, bytes))

@@ -30,6 +30,13 @@ interface Transport {
      */
     val connectedPeers: StateFlow<Set<String>>
 
+    /**
+     * Payloads that [send] or [broadcast] reported as handed over and that turned
+     * out not to have reached anybody: the link died with them. Single-consumer,
+     * like [incoming]; the router decides which are worth keeping.
+     */
+    val undelivered: Flow<ByteArray>
+
     /** Makes this device discoverable to peers looking for the mesh. */
     suspend fun startAdvertising()
 

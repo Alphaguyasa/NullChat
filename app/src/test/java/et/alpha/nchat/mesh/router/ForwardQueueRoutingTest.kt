@@ -1,6 +1,9 @@
 package et.alpha.nchat.mesh.router
 
+import et.alpha.nchat.mesh.protocol.PacketCodec
 import et.alpha.nchat.mesh.protocol.PacketType
+import et.alpha.nchat.mesh.protocol.PacketVerifier
+import et.alpha.nchat.mesh.protocol.Verification
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -46,6 +49,68 @@ class ForwardQueueRoutingTest {
                 "C should receive the message composed before it was in range",
             )
             assertEquals(0, a.queue.size(), "a delivered packet leaves the queue")
+        }
+    }
+
+    @Test
+    fun `a message lost on a dying link waits for the recipient and arrives once`() = runTest {
+        meshTest {
+            val (a, c) = chain("A", "C")
+            settle()
+
+            a.transport.linkIsDying = true
+            val packet = testPacket(from = a.id, to = c.id)
+            assertTrue(a.router.originate(packet), "the radio took it, so nobody can know yet")
+            settle()
+            assertTrue(c.delivered.isEmpty())
+            assertEquals(1, a.queue.size(), "what the link lost is held")
+
+            unlink("A", "C")
+            a.transport.linkIsDying = false
+            link("A", "C")
+            settle()
+            flush(from = "A", to = "C")
+            settle()
+
+            assertEquals(packet.messageId.toList(), c.delivered.single().messageId.toList())
+            assertEquals(0, a.queue.size())
+        }
+    }
+
+    @Test
+    fun `a queued message lost again while it is handed over goes back to the queue`() = runTest {
+        meshTest {
+            val a = node("A")
+            val c = node("C")
+            settle()
+            a.router.originate(testPacket(from = a.id, to = c.id))
+            link("A", "C")
+            settle()
+
+            a.transport.linkIsDying = true
+            flush(from = "A", to = "C")
+            settle()
+
+            assertEquals(1, a.queue.size())
+        }
+    }
+
+    @Test
+    fun `an announcement or a stranger's packet lost on the link is not held`() = runTest {
+        meshTest {
+            val (a, c) = chain("A", "C")
+            val stranger = peerId("stranger")
+            settle()
+            verifier = PacketVerifier { packet ->
+                if (packet.senderId.contentEquals(stranger)) Verification.UNKNOWN_SENDER else Verification.VALID
+            }
+            a.transport.linkIsDying = true
+
+            a.router.originate(testPacket(from = a.id, type = PacketType.ANNOUNCE))
+            a.transport.send("C", PacketCodec.encode(testPacket(from = stranger, to = c.id)))
+            settle()
+
+            assertEquals(0, a.queue.size())
         }
     }
 
