@@ -8,12 +8,22 @@ sealed interface ThreadRow {
     /** Stable across recompositions, and never equal between a message and a line. */
     val key: String
 
+    /** The thread the row belongs to. */
+    val conversationId: String
+
+    /** When this phone stored it, by its own clock: what the thread is ordered by. */
+    val storedAt: Long
+
     data class Message(val message: MessageEntity) : ThreadRow {
         override val key: String get() = message.id
+        override val conversationId: String get() = message.conversationId
+        override val storedAt: Long get() = message.receivedAt
     }
 
     data class TimerLine(val change: TimerChangeEntity) : ThreadRow {
         override val key: String get() = "timer:${change.id}"
+        override val conversationId: String get() = change.conversationId
+        override val storedAt: Long get() = change.changedAt
     }
 }
 

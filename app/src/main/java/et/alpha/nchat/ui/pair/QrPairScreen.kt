@@ -44,6 +44,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -93,6 +94,15 @@ fun QrPairScreen(
     viewModel: QrPairViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
+
+    // The view model outlives this screen, and with it the last result: coming
+    // back to pair with someone else showed the previous contact's words and no
+    // camera. Saveable, so a rotation does not count as coming back.
+    var isOpened by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (!isOpened) viewModel.reset()
+        isOpened = true
+    }
 
     Scaffold(
         modifier = modifier,
