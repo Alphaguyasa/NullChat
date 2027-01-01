@@ -21,6 +21,14 @@ class ChatSearchTest {
     }
 
     @Test
+    fun `Amharic letters that sound the same are one, and the highlight stays in place`() {
+        assertEquals(listOf(5..7), ChatSearch.matches("እንዴት ሠላም ነው", "ሰላም"))
+        assertEquals(listOf(0..1), ChatSearch.matches("ዓሣ አለ", "አሳ"))
+        assertEquals(listOf(0..2), ChatSearch.matches("ሃይል", "ኀይል"))
+        assertTrue(ChatSearch.matches("ሻሙና", "ሳሙና").isEmpty())
+    }
+
+    @Test
     fun `a blank query matches nothing`() {
         assertTrue(ChatSearch.matches("anything", "  ").isEmpty())
         assertTrue(ChatSearch.hits(listOf(message("1", "anything")), "").isEmpty())
