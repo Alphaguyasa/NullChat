@@ -73,6 +73,10 @@ class MainActivity : FragmentActivity() {
         setContent {
             val locked by appLock.gate.locked.collectAsState()
             val meshOn by meshEnabled.enabled.collectAsState()
+            val lockOn by appLock.enabled.collectAsState()
+            // Followed rather than read once in onStart: switched on in Settings, the
+            // lock otherwise left the chats in that thumbnail until the next start.
+            LaunchedEffect(lockOn) { hideFromRecents(lockOn) }
             // Asks once each time the lock comes down, so opening the app goes
             // straight to the fingerprint; the button covers a cancelled prompt.
             LaunchedEffect(locked) { if (locked) promptUnlock() }
@@ -103,12 +107,16 @@ class MainActivity : FragmentActivity() {
     override fun onStart() {
         super.onStart()
         if (appLock.enabled.value && SystemUnlock.cannotEverUnlock(this)) turnOffImpossibleLock()
-        val enabled = appLock.enabled.value
-        appLock.gate.onForeground(SystemClock.elapsedRealtime(), enabled)
-        // Keeps the chats out of the recent-apps thumbnail, which would
-        // otherwise show the last screen to anyone holding the phone.
+        appLock.gate.onForeground(SystemClock.elapsedRealtime(), appLock.enabled.value)
+    }
+
+    /**
+     * Keeps the chats out of the recent-apps thumbnail, which would otherwise
+     * show the last screen to anyone holding the phone.
+     */
+    private fun hideFromRecents(hide: Boolean) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            setRecentsScreenshotEnabled(!enabled)
+            setRecentsScreenshotEnabled(!hide)
         }
     }
 
