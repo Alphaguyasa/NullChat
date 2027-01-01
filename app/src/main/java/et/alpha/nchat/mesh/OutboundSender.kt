@@ -75,8 +75,27 @@ internal fun heldFor(peerHex: String, pending: List<MessageEntity>): List<Messag
         row.isOutgoing &&
             row.deliveryState == DeliveryState.PENDING &&
             row.conversationId == directConversationId(peerHex) &&
-            row.attachmentFile == null &&
-            MessagePacket.fits(row.body)
+            !goesInFragments(row)
+    }
+
+/** Whether [row] goes out as FRAGMENT packets, which are never queued or held. */
+private fun goesInFragments(row: MessageEntity): Boolean =
+    row.attachmentFile != null || !MessagePacket.fits(row.body)
+
+/**
+ * The rows of [pending] whose transfer ended with the process: a picture or a
+ * long text written before [startedAt], when this process took over the mesh.
+ *
+ * Android may kill the app at any moment, and then nothing is left to mark the
+ * row. It said `queued` for a day, for fragments that wait in no queue, and a
+ * queued row offers neither a resend nor a delete.
+ */
+internal fun interruptedTransfers(pending: List<MessageEntity>, startedAt: Long): List<MessageEntity> =
+    pending.filter { row ->
+        row.isOutgoing &&
+            row.deliveryState == DeliveryState.PENDING &&
+            row.timestamp < startedAt &&
+            goesInFragments(row)
     }
 
 /**
