@@ -105,6 +105,21 @@ interface ConversationDao {
     @Query("UPDATE conversations SET lastReadAt = :at WHERE id = :id AND lastReadAt < :at")
     suspend fun markReadUpTo(id: String, at: Long): Int
 
+    /**
+     * The latest moment anything in thread [id] carries: a stored message, a
+     * timer line or the read mark. 0 for a thread with none of them.
+     */
+    @Query(
+        """
+        SELECT MAX(
+            COALESCE((SELECT MAX(receivedAt) FROM messages WHERE conversationId = :id), 0),
+            COALESCE((SELECT MAX(changedAt) FROM timer_changes WHERE conversationId = :id), 0),
+            COALESCE((SELECT lastReadAt FROM conversations WHERE id = :id), 0)
+        )
+        """,
+    )
+    suspend fun latestMoment(id: String): Long
+
     /** Deletes a thread. Its messages go with it via `ON DELETE CASCADE`. */
     @Query("UPDATE conversations SET disappearAfterMillis = :millis WHERE id = :id")
     suspend fun setDisappearAfter(id: String, millis: Long?): Int

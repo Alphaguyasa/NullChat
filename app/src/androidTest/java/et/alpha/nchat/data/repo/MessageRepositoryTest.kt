@@ -211,6 +211,43 @@ class MessageRepositoryTest {
     }
 
     @Test
+    fun afterThisPhonesClockWasSetBackANewMessageStillComesLastAndUnread() = runTest {
+        repo.recordIncoming("before", convoId, PEER_A, "read", timestamp = T0, now = T0 + YEAR)
+        repo.markRead(convoId, at = T0 + YEAR + 5)
+
+        repo.recordIncoming("after", convoId, PEER_A, "new", timestamp = T0, now = T0)
+        repo.recordOutgoing(convoId, SELF, "answer", PEER_A, messageId = "mine", now = T0 + 1)
+
+        assertEquals(listOf("before", "after", "mine"), repo.observeMessages(convoId).first().map { it.id })
+        assertEquals(1, repo.observeConversations().first().single().unreadCount)
+        // The bubble still shows the real time, not the one it is sorted by.
+        assertEquals(T0, repo.findMessage("after")?.shownAt)
+    }
+
+    @Test
+    fun afterThisPhonesClockWasSetBackReadingStillClearsTheBadge() = runTest {
+        repo.recordIncoming("m1", convoId, PEER_A, "hi", timestamp = T0, now = T0 + YEAR)
+
+        repo.markRead(convoId, at = T0)
+
+        assertEquals(0, repo.observeConversations().first().single().unreadCount)
+    }
+
+    @Test
+    fun afterThisPhonesClockWasSetBackATimerLineStaysAfterTheMessagesAndTheTimerRunsOnTime() = runTest {
+        repo.recordIncoming("before", convoId, PEER_A, "hi", timestamp = T0, now = T0 + YEAR)
+
+        repo.setDisappearAfter(convoId, PEER_A, HOUR, now = T0)
+        repo.recordIncoming("after", convoId, PEER_A, "new", timestamp = T0, now = T0)
+
+        val line = repo.observeTimerChanges(convoId).first().single()
+        assertEquals(T0 + YEAR, line.changedAt)
+        assertTrue((repo.findMessage("after")?.receivedAt ?: 0L) > line.changedAt)
+        // Sorting is all that moves: the message still goes an hour from now.
+        assertEquals(T0 + HOUR, repo.findMessage("after")?.expiresAt)
+    }
+
+    @Test
     fun deletingAThreadRemovesItsMessages() = runTest {
         repo.recordIncoming("m1", convoId, PEER_A, "hello", T0)
 

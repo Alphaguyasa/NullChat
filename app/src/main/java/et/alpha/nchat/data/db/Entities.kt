@@ -232,6 +232,9 @@ data class MessageEntity(
      * clock, and phones with no network and no SIM never sync theirs: a
      * sender an hour behind would have every new message counted as already
      * read, and one an hour ahead would leave the badge stuck after reading.
+     *
+     * Always later than anything already in the thread, even when this phone's
+     * own clock was set back in between; see `MessageRepository.nextMoment`.
      */
     @ColumnInfo(defaultValue = "0")
     val receivedAt: Long = 0L,

@@ -82,7 +82,7 @@ class MessageRepository @Inject constructor(
                 deliveryState = DeliveryState.PENDING,
                 isOutgoing = true,
                 attachmentFile = attachmentFile,
-                receivedAt = now,
+                receivedAt = nextMoment(conversationId, now),
                 expiresAt = expiresAt(conversationId, now),
             )
             messageDao.insert(message)
@@ -120,7 +120,7 @@ class MessageRepository @Inject constructor(
                 deliveryState = DeliveryState.DELIVERED,
                 isOutgoing = false,
                 attachmentFile = attachmentFile,
-                receivedAt = now,
+                receivedAt = nextMoment(conversationId, now),
                 // From when it arrived here, not from the sender's timestamp:
                 // that clock is never synced, and a sender an hour fast would
                 // have messages vanish an hour early.
@@ -185,13 +185,21 @@ class MessageRepository @Inject constructor(
         if (messageIds.isEmpty()) 0
         else messageDao.moveOutgoing(messageIds, DeliveryState.PENDING, DeliveryState.FAILED)
 
-    /** Marks everything received up to [at] as read. */
     /** See [ConversationDao.pullBackFutureActivity]. @return threads repaired. */
     suspend fun pullBackFutureActivity(now: Long = System.currentTimeMillis()): Int =
         conversationDao.pullBackFutureActivity(now)
 
+    /**
+     * Marks everything stored so far as read.
+     *
+     * Never earlier than the newest row: after this phone's clock was set back
+     * that row lies ahead of [at], and its badge would stay however often the
+     * chat was opened.
+     */
     suspend fun markRead(conversationId: String, at: Long = System.currentTimeMillis()) {
-        conversationDao.markReadUpTo(conversationId, at)
+        database.withTransaction {
+            conversationDao.markReadUpTo(conversationId, maxOf(at, conversationDao.latestMoment(conversationId)))
+        }
     }
 
     /**
@@ -244,7 +252,8 @@ class MessageRepository @Inject constructor(
                     conversationId = conversationId,
                     byPeer = byPeer,
                     disappearAfterMillis = millis,
-                    changedAt = now,
+                    // Not [nextMoment]: on a tie the line already goes after the message.
+                    changedAt = maxOf(now, conversationDao.latestMoment(conversationId)),
                 ),
             )
             timerChangeDao.trim(conversationId, TIMER_LINES_KEPT)
@@ -298,6 +307,18 @@ class MessageRepository @Inject constructor(
 
     private suspend fun expiresAt(conversationId: String, now: Long): Long? =
         conversationDao.findById(conversationId)?.disappearAfterMillis?.let { now + it }
+
+    /**
+     * When a new row in [conversationId] counts as stored: [now], or just after
+     * everything the thread already holds if that lies ahead of [now].
+     *
+     * Phones here often run without a network, so their clock is set by hand or
+     * corrected late. Taking [now] as it is after the clock went back put a new
+     * message above the older ones, where nobody looks, and behind the read
+     * mark, so it was never counted as unread.
+     */
+    private suspend fun nextMoment(conversationId: String, now: Long): Long =
+        maxOf(now, conversationDao.latestMoment(conversationId) + 1)
 
     /**
      * Creates the conversation row if absent.
