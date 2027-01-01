@@ -70,13 +70,18 @@ class Profile private constructor(val displayName: String) {
          * hand-crafting bytes — for instance a right-to-left override that makes
          * a name render as somebody else's. Refusing it costs one peer's label;
          * accepting it lets a stranger draw text the user did not expect.
+         *
+         * The one exception is a character this Android version does not know
+         * yet. An emoji added in 2018 is a plain character to a newer phone and
+         * an unassigned one to Android 8, so the sender was not wrong to keep
+         * it. It is left out of the name shown here, and the rest still shows.
          */
         fun parse(payload: ByteArray): Profile? {
             if (payload.size < 2 || payload.size > MAX_PAYLOAD_SIZE) return null
             if (payload[0].toInt() and 0xFF != FORMAT) return null
             val name = MessagePacket.strictUtf8(payload.copyOfRange(1, payload.size)) ?: return null
-            if (name.isEmpty() || normalize(name) != name) return null
-            return Profile(name)
+            if (clean(name, keepUnknown = true) != name) return null
+            return normalize(name).takeIf { it.isNotEmpty() }?.let(::Profile)
         }
 
         /**
@@ -89,7 +94,10 @@ class Profile private constructor(val displayName: String) {
          * identical or make one render backwards; a display name has no
          * legitimate use for them.
          */
-        fun normalize(input: String): String {
+        fun normalize(input: String): String = clean(input, keepUnknown = false)
+
+        /** [normalize], or with [keepUnknown] the same but for characters newer than this phone. */
+        private fun clean(input: String, keepUnknown: Boolean): String {
             val visible = buildString {
                 var pendingSpace = false
                 var i = 0
@@ -100,7 +108,7 @@ class Profile private constructor(val displayName: String) {
                         Character.isWhitespace(codePoint) || Character.isSpaceChar(codePoint) ->
                             pendingSpace = isNotEmpty()
 
-                        isHidden(codePoint) -> Unit
+                        isHidden(codePoint) || (!keepUnknown && !Character.isDefined(codePoint)) -> Unit
 
                         else -> {
                             if (pendingSpace) append(' ')
@@ -118,7 +126,6 @@ class Profile private constructor(val displayName: String) {
             Character.FORMAT.toInt(),
             Character.PRIVATE_USE.toInt(),
             Character.SURROGATE.toInt(),
-            Character.UNASSIGNED.toInt(),
             -> true
 
             else -> false
