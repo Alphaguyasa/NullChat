@@ -186,6 +186,20 @@ class MessageRepository @Inject constructor(
         if (messageIds.isEmpty()) 0
         else messageDao.moveOutgoing(messageIds, DeliveryState.PENDING, DeliveryState.FAILED)
 
+    /**
+     * Fails one of our messages that the link lost a piece of, also when it
+     * already reads `sent`: the radio had accepted the piece and only said
+     * later that nobody got it. A receipt that arrived is never overruled, and
+     * one that still comes sets the row right.
+     *
+     * @return true if this changed the row.
+     */
+    suspend fun failBroken(messageId: String): Boolean = database.withTransaction {
+        val ids = listOf(messageId)
+        messageDao.moveOutgoing(ids, DeliveryState.PENDING, DeliveryState.FAILED) +
+            messageDao.moveOutgoing(ids, DeliveryState.SENT, DeliveryState.FAILED) > 0
+    }
+
     /** See [ConversationDao.pullBackFutureActivity]. @return threads repaired. */
     suspend fun pullBackFutureActivity(now: Long = System.currentTimeMillis()): Int =
         conversationDao.pullBackFutureActivity(now)

@@ -1,10 +1,13 @@
 package et.alpha.nchat.mesh.router
 
+import et.alpha.nchat.mesh.protocol.Fragmenter
+import et.alpha.nchat.mesh.protocol.Packet
 import et.alpha.nchat.mesh.protocol.PacketCodec
 import et.alpha.nchat.mesh.protocol.PacketType
 import et.alpha.nchat.mesh.protocol.PacketVerifier
 import et.alpha.nchat.mesh.protocol.Verification
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -110,6 +113,28 @@ class ForwardQueueRoutingTest {
             a.transport.send("C", PacketCodec.encode(testPacket(from = stranger, to = c.id)))
             settle()
 
+            assertEquals(0, a.queue.size())
+        }
+    }
+
+    @Test
+    fun `a lost piece of our own picture is reported, somebody else's is not`() = runTest {
+        meshTest {
+            val (a, c) = chain("A", "C")
+            settle()
+            val broken = mutableListOf<List<Byte>>()
+            detachedScope.launch { a.router.brokenTransfers.collect { broken += it.toList() } }
+            a.transport.linkIsDying = true
+            val ours = ByteArray(Packet.MESSAGE_ID_SIZE) { 7 }
+            fun piecesFrom(sender: ByteArray, messageId: ByteArray) =
+                Fragmenter.fragment(messageId, sender, c.id, ByteArray(60), timestamp = 1L)
+
+            a.router.originate(piecesFrom(a.id, ours).first())
+            val relayed = piecesFrom(peerId("B"), ByteArray(Packet.MESSAGE_ID_SIZE) { 8 }).first()
+            a.transport.send("C", PacketCodec.encode(relayed))
+            settle()
+
+            assertEquals(listOf(ours.toList()), broken)
             assertEquals(0, a.queue.size())
         }
     }

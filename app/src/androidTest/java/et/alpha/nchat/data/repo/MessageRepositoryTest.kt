@@ -58,6 +58,29 @@ class MessageRepositoryTest {
     }
 
     @Test
+    fun aBrokenTransferFailsAlsoWhenItReadSentButNeverAReceipt() = runTest {
+        suspend fun outgoing() = repo.recordOutgoing(convoId, SELF, "picture", PEER_A, now = T0).id
+        suspend fun stateOf(id: String) = repo.findMessage(id)?.deliveryState
+
+        val underWay = outgoing()
+        val sent = outgoing().also { repo.markSent(it) }
+        val delivered = outgoing().also { repo.markDelivered(it) }
+
+        assertTrue(repo.failBroken(underWay))
+        assertTrue(repo.failBroken(sent))
+        assertFalse(repo.failBroken(delivered))
+        assertEquals(DeliveryState.FAILED, stateOf(underWay))
+        assertEquals(DeliveryState.FAILED, stateOf(sent))
+        assertEquals(DeliveryState.DELIVERED, stateOf(delivered))
+
+        // The transfer's own end must not turn it back, a receipt must.
+        repo.markSent(underWay)
+        assertEquals(DeliveryState.FAILED, stateOf(underWay))
+        repo.markDelivered(underWay)
+        assertEquals(DeliveryState.DELIVERED, stateOf(underWay))
+    }
+
+    @Test
     fun recordOutgoingMintsDistinctMessageIds() = runTest {
         val a = repo.recordOutgoing(convoId, SELF, "one", PEER_A, now = T0)
         val b = repo.recordOutgoing(convoId, SELF, "two", PEER_A, now = T0)
