@@ -96,6 +96,19 @@ class ProfileTest {
     }
 
     @Test
+    fun `a character newer than this phone is left out and the name still shows`() {
+        // U+0378 is assigned to nothing, as a new emoji is on an older Android.
+        assertEquals("Maya Tesfaye", Profile.parse(payload("Maya \u0378 Tesfaye"))!!.displayName)
+        assertEquals("Maya", Profile.parse(payload("Maya \u0378"))!!.displayName)
+        assertNull(Profile.parse(payload("\u0378")))
+        // What else is wrong with a name is still refused.
+        assertNull(Profile.parse(payload("Maya\u202E\u0378")))
+        assertNull(Profile.parse(payload("Maya\u0378  Tesfaye")))
+        // This phone never sends one itself.
+        assertEquals("Maya", Profile.normalize("Maya\u0378"))
+    }
+
+    @Test
     fun `malformed payloads are refused`() {
         assertNull(Profile.parse(ByteArray(0)))
         assertNull(Profile.parse(byteArrayOf(Profile.FORMAT.toByte())))
