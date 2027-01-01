@@ -94,6 +94,7 @@ advertised. The name is that phone's claim, so:
 ## On the phone
 
 - App lock (fingerprint, face or screen lock, after a minute away); while locked,
+  the chats, open pictures and dialogs are off the screen, not just covered, and
   notifications say only "New message" (#33, #44). If the phone loses its screen
   lock, app lock turns off instead of locking the user out (#89).
 - Panic wipe clears the app's data and keys in one confirmed step (#30).

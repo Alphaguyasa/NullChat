@@ -74,6 +74,7 @@ class ChatViewModelThreadTest {
             rangeWatch = mockk<RangeWatchStore> {
                 every { watched } returns MutableStateFlow(emptySet())
             },
+            appLock = mockk(relaxed = true),
             context = mockk<Context>(relaxed = true),
             transferTracker = tracker,
         )

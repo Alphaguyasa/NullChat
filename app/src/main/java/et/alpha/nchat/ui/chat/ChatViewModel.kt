@@ -15,6 +15,7 @@ import et.alpha.nchat.data.media.AttachmentStore
 import et.alpha.nchat.data.media.ImageScaler
 import et.alpha.nchat.data.repo.MessageRepository
 import et.alpha.nchat.data.repo.PeerRepository
+import et.alpha.nchat.data.settings.AppLockStore
 import et.alpha.nchat.data.settings.RangeWatchStore
 import et.alpha.nchat.di.logUncaught
 import et.alpha.nchat.mesh.MeshCoordinator
@@ -97,6 +98,7 @@ class ChatViewModel @Inject constructor(
     private val attachments: AttachmentStore,
     private val foregroundConversation: ForegroundConversation,
     private val rangeWatch: RangeWatchStore,
+    private val appLock: AppLockStore,
     @ApplicationContext private val context: Context,
     transferTracker: TransferTracker,
 ) : ViewModel() {
@@ -244,11 +246,21 @@ class ChatViewModel @Inject constructor(
      * Takes the thread explicitly rather than reading the bound one: the
      * resume effect can run before [bind]'s coroutine has re-pointed this
      * ViewModel, and would then silence the previous thread instead.
+     *
+     * Behind the app lock nothing is being read. Coming back to a locked app
+     * resumes the chat for a moment before the lock screen replaces it, and that
+     * moment must not clear notifications or mark as read what nobody has seen.
+     * Unlocking brings the chat back, and with it this call.
      */
     fun onVisible(target: String?, visible: Boolean) {
         val conversationId = conversationIdFor(target)
-        if (visible) foregroundConversation.enter(conversationId) else foregroundConversation.leave(conversationId)
-        markRead(conversationId)
+        val isLocked = appLock.gate.locked.value
+        if (visible && !isLocked) {
+            foregroundConversation.enter(conversationId)
+        } else {
+            foregroundConversation.leave(conversationId)
+        }
+        if (!isLocked) markRead(conversationId)
     }
 
     fun onDraftChange(value: String) {

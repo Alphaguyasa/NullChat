@@ -11,6 +11,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -21,13 +22,24 @@ import et.alpha.nchat.R
 import et.alpha.nchat.ui.theme.NChatTheme
 
 /**
- * Covers the app while it is locked.
+ * Shows [content], or the lock screen instead of it while [locked].
  *
- * Drawn over the chats rather than instead of them, so the mesh host stays
- * composed and the service keeps relaying for other people while this phone's
- * owner is away. The opaque [Surface] swallows touches meant for what is under
- * it; the caller also hides that content from accessibility services.
+ * Instead, not on top: a dialog, a menu and the full-screen picture are windows
+ * of their own, above anything drawn in this one. With the lock only laid over
+ * the chats, a picture left open stayed on show over the lock screen.
+ *
+ * What [content] keeps with `rememberSaveable` (the open chat, a dialog, a
+ * search) comes back after the unlock, as it does after a rotation.
  */
+@Composable
+fun LockGate(locked: Boolean, onUnlock: () -> Unit, content: @Composable () -> Unit) {
+    val kept = rememberSaveableStateHolder()
+    if (locked) LockScreen(onUnlock = onUnlock) else kept.SaveableStateProvider(CONTENT_KEY, content)
+}
+
+private const val CONTENT_KEY = "content"
+
+/** What the app shows while it is locked; see [LockGate]. */
 @Composable
 fun LockScreen(onUnlock: () -> Unit, modifier: Modifier = Modifier) {
     Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {

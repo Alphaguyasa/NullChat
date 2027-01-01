@@ -7,7 +7,6 @@ import android.os.SystemClock
 import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
@@ -19,7 +18,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.fragment.app.FragmentActivity
 import dagger.hilt.android.AndroidEntryPoint
 import et.alpha.nchat.R
@@ -28,7 +26,7 @@ import et.alpha.nchat.data.settings.MeshEnabledStore
 import et.alpha.nchat.service.MeshForegroundService
 import et.alpha.nchat.service.MessageNotificationPolicy
 import et.alpha.nchat.ui.MeshChatScreen
-import et.alpha.nchat.ui.lock.LockScreen
+import et.alpha.nchat.ui.lock.LockGate
 import et.alpha.nchat.ui.lock.SystemUnlock
 import et.alpha.nchat.ui.permissions.PermissionGate
 import et.alpha.nchat.ui.permissions.RadioGate
@@ -63,9 +61,14 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Only on a fresh start: after a rotation the intent is the same one
-        // already handled, and replaying it would yank the user back to it.
-        if (savedInstanceState == null) handleOpenRequest(intent)
+        if (isNewRequest(savedInstanceState != null, intent?.flags ?: 0)) handleOpenRequest(intent)
+        // Not taken yet when the activity was recreated: still behind the lock
+        // or a permission. The intent is not read again, so without this a
+        // rotation there lost the text someone was sharing.
+        savedInstanceState?.let {
+            openPeerRequest = it.getString(STATE_OPEN_PEER)
+            shareRequest = it.getString(STATE_SHARE)
+        }
         enableEdgeToEdge()
         setContent {
             val locked by appLock.gate.locked.collectAsState()
@@ -73,30 +76,28 @@ class MainActivity : FragmentActivity() {
             // Asks once each time the lock comes down, so opening the app goes
             // straight to the fingerprint; the button covers a cancelled prompt.
             LaunchedEffect(locked) { if (locked) promptUnlock() }
+            // The chats are off the screen while locked, so the mesh is started
+            // from here too: relaying for others must not wait for an unlock.
+            // `start` does nothing until the permissions are granted.
+            if (locked) FollowMeshSwitch(meshOn)
             NChatTheme {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    // The chats stay composed under the lock, so the mesh keeps
-                    // running, but hidden from TalkBack and friends: the lock
-                    // screen covers them visually and must for them too.
-                    Box(
-                        modifier = if (locked) {
-                            Modifier.fillMaxSize().clearAndSetSemantics {}
-                        } else {
-                            Modifier.fillMaxSize()
-                        },
-                    ) {
-                        AppContent(
-                            meshOn = meshOn,
-                            openPeerRequest = openPeerRequest,
-                            onOpenRequestHandled = { openPeerRequest = null },
-                            shareRequest = shareRequest,
-                            onShareRequestHandled = { shareRequest = null },
-                        )
-                    }
-                    if (locked) LockScreen(onUnlock = ::promptUnlock)
+                LockGate(locked = locked, onUnlock = ::promptUnlock) {
+                    AppContent(
+                        meshOn = meshOn,
+                        openPeerRequest = openPeerRequest,
+                        onOpenRequestHandled = { openPeerRequest = null },
+                        shareRequest = shareRequest,
+                        onShareRequestHandled = { shareRequest = null },
+                    )
                 }
             }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_OPEN_PEER, openPeerRequest)
+        outState.putString(STATE_SHARE, shareRequest)
     }
 
     override fun onStart() {
@@ -151,6 +152,33 @@ class MainActivity : FragmentActivity() {
     companion object {
         /** Peer whose thread to open, set by a message notification. */
         const val EXTRA_PEER_ID: String = "et.alpha.nchat.extra.PEER_ID"
+
+        private const val STATE_OPEN_PEER = "open_peer"
+        private const val STATE_SHARE = "share"
+    }
+}
+
+/**
+ * Whether the intent an activity was created with still asks for something.
+ *
+ * Not after a rotation ([isRecreated]): it is the same one already handled, and
+ * replaying it would yank the user back to it. Nor when the app was reopened
+ * from the recent apps list: Android hands over the intent that first started
+ * the task, so a text shared this morning would ask for a chat all over again.
+ */
+internal fun isNewRequest(isRecreated: Boolean, intentFlags: Int): Boolean =
+    !isRecreated && intentFlags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
+
+/**
+ * Starts and stops the mesh with the user's switch, so turning it off in
+ * Settings, or with the notification's Stop, takes effect at once, and
+ * reopening the app never brings back a mesh the user stopped.
+ */
+@Composable
+private fun FollowMeshSwitch(meshOn: Boolean) {
+    val context = LocalContext.current
+    LaunchedEffect(meshOn) {
+        if (meshOn) MeshForegroundService.start(context) else MeshForegroundService.stop(context)
     }
 }
 
@@ -194,13 +222,7 @@ private fun MeshHost(
     onShareRequestHandled: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
-    // Follows the user's switch both ways, so turning the mesh off in
-    // Settings, or with the notification's Stop, takes effect at once, and
-    // reopening the app never brings back a mesh the user stopped.
-    LaunchedEffect(meshOn) {
-        if (meshOn) MeshForegroundService.start(context) else MeshForegroundService.stop(context)
-    }
+    FollowMeshSwitch(meshOn)
     MeshChatScreen(
         modifier = modifier,
         openPeerRequest = openPeerRequest,
