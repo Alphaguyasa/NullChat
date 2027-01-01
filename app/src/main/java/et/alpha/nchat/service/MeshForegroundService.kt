@@ -43,9 +43,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
@@ -295,24 +294,7 @@ class MeshForegroundService : Service() {
             }
         }
 
-        while (isActive) {
-            // Waiting beats scanning into a disabled radio: Nearby would fail every
-            // single window with a misleading permission error, and the wakeups
-            // would cost battery to accomplish exactly nothing.
-            if (!radio.value.isReady) {
-                Log.i(TAG, "radio not ready (${radio.value.blockers}), pausing mesh")
-                radio.first { it.isReady }
-                Log.i(TAG, "radio ready, resuming mesh")
-            }
-
-            scanLoop.runWhileReady { radio.value.isReady }
-
-            // The radio went away mid-session. Release everything rather than hold
-            // endpoints that cannot possibly still be live.
-            Log.i(TAG, "radio lost, releasing transport")
-            runCatching { transport.stop() }
-                .onFailure { Log.w(TAG, "transport stop failed: ${it.message}") }
-        }
+        scanLoop.run(radio.map { it.isReady })
     }
 
     private fun createNotificationChannel() {
