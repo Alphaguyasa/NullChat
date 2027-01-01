@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -57,9 +58,34 @@ fun RadioGate(
     // flash of "Bluetooth is off" on a device where it is on.
     val state by monitor.state.collectAsState(initial = monitor.current())
 
-    val blockers = state.blockers
+    RadioGate(
+        blockers = state.blockers,
+        onEnableBluetooth = { context.requestBluetoothEnable() },
+        onOpenLocationSettings = { context.openLocationSettings() },
+        modifier = modifier,
+        content = content,
+    )
+}
+
+/**
+ * [RadioGate] without the radios, so a test can switch them.
+ *
+ * What [content] had saved is kept while it is off the screen. Bluetooth drops
+ * for a moment on its own on some phones, and airplane mode is one tap: the
+ * user must come back to the chat they had open, with the shared text or the
+ * picture they were sending still on its way, not to the top of the peer list.
+ */
+@Composable
+internal fun RadioGate(
+    blockers: List<RadioBlocker>,
+    onEnableBluetooth: () -> Unit,
+    onOpenLocationSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val kept = rememberSaveableStateHolder()
     if (blockers.isEmpty()) {
-        content()
+        kept.SaveableStateProvider(CONTENT_KEY, content)
     } else {
         // No "continue anyway": the mesh genuinely cannot work, and letting the
         // user past here just returns them to the silent failure this exists to
@@ -67,11 +93,13 @@ fun RadioGate(
         RadioBlockedScreen(
             modifier = modifier,
             blockers = blockers,
-            onEnableBluetooth = { context.requestBluetoothEnable() },
-            onOpenLocationSettings = { context.openLocationSettings() },
+            onEnableBluetooth = onEnableBluetooth,
+            onOpenLocationSettings = onOpenLocationSettings,
         )
     }
 }
+
+private const val CONTENT_KEY = "content"
 
 /**
  * Scrollable for the same reason [PermissionGate]'s scaffold is: at 200% font
