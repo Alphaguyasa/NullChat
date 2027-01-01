@@ -222,7 +222,7 @@ private fun Context.evaluatePermissionState(askedBefore: Boolean): PermissionSta
     }
 }
 
-private fun Context.openAppSettings() {
+internal fun Context.openAppSettings() {
     startActivity(
         Intent(
             Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
@@ -231,7 +231,7 @@ private fun Context.openAppSettings() {
     )
 }
 
-private fun Context.findActivity(): Activity? {
+internal fun Context.findActivity(): Activity? {
     var current: Context? = this
     while (current is android.content.ContextWrapper) {
         if (current is Activity) return current

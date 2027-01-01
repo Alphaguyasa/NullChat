@@ -34,6 +34,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -60,11 +61,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview as PreviewAnnotation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import et.alpha.nchat.R
 import et.alpha.nchat.ui.components.FingerprintWords
+import et.alpha.nchat.ui.permissions.findActivity
+import et.alpha.nchat.ui.permissions.openAppSettings
 import et.alpha.nchat.ui.theme.AccentBright
 import et.alpha.nchat.ui.theme.BgBase
 import et.alpha.nchat.ui.theme.Hairline
@@ -226,15 +232,20 @@ private fun Scanner(
     onReset: () -> Unit,
 ) {
     val context = LocalContext.current
-    var granted by remember {
-        mutableStateOf(
-            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
-                PackageManager.PERMISSION_GRANTED,
-        )
-    }
+    var granted by remember { mutableStateOf(context.hasCamera()) }
+    // After two refusals Android answers for the user without showing anything,
+    // and the button below looked broken. It gives no rationale then; a prompt
+    // that was merely dismissed looks the same, so asking again stays possible.
+    var isBlocked by rememberSaveable { mutableStateOf(false) }
     val launcher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
-    ) { granted = it }
+    ) { allowed ->
+        granted = allowed
+        isBlocked = !allowed && context.findActivity()
+            ?.let { ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.CAMERA) } == false
+    }
+    // Back from the settings page, where the camera can be allowed too.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { granted = context.hasCamera() }
 
     Text(
         text = stringResource(R.string.pair_scan_title),
@@ -269,23 +280,11 @@ private fun Scanner(
                 if (granted) {
                     CameraPreview(onScanned = onScanned)
                 } else {
-                    Text(
-                        text = stringResource(R.string.pair_camera_rationale),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(vertical = 16.dp),
+                    CameraRequest(
+                        isBlocked = isBlocked,
+                        onAllow = { launcher.launch(Manifest.permission.CAMERA) },
+                        onOpenSettings = { context.openAppSettings() },
                     )
-                    Button(
-                        onClick = { launcher.launch(Manifest.permission.CAMERA) },
-                        shape = RoundedCornerShape(18.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.pair_camera_grant),
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                    }
                 }
 
                 val message = when (outcome) {
@@ -308,6 +307,36 @@ private fun Scanner(
         }
     }
 }
+
+/** Why the camera is needed, and every way there is to allow it. */
+@Composable
+internal fun CameraRequest(isBlocked: Boolean, onAllow: () -> Unit, onOpenSettings: () -> Unit) {
+    Text(
+        text = stringResource(if (isBlocked) R.string.pair_camera_blocked else R.string.pair_camera_rationale),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.padding(vertical = 16.dp),
+    )
+    Button(
+        onClick = if (isBlocked) onOpenSettings else onAllow,
+        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            text = stringResource(if (isBlocked) R.string.permission_open_settings else R.string.pair_camera_grant),
+            style = MaterialTheme.typography.labelLarge,
+        )
+    }
+    if (isBlocked) {
+        TextButton(onClick = onAllow) {
+            Text(text = stringResource(R.string.pair_camera_grant), style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+private fun Context.hasCamera(): Boolean =
+    ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
 
 @Composable
 private fun PairedResult(paired: ScanOutcome.Paired, onReset: () -> Unit) {
