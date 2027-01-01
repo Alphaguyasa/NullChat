@@ -105,9 +105,6 @@ import et.alpha.nchat.ui.theme.MotionPlacementSpec
 import et.alpha.nchat.ui.theme.MotionSpec
 import et.alpha.nchat.ui.theme.NChatTheme
 import et.alpha.nchat.ui.theme.rememberAnimationsEnabled
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -989,7 +986,7 @@ private fun ChatMessage(
         // In the broadcast thread anyone can be talking, so incoming bubbles are
         // labelled. A direct thread has only one possible sender.
         senderId = if (!outgoing && isBroadcast) message.senderId.take(SHORT_ID_CHARS) else null,
-        timestamp = TIME_FORMAT.format(Date(message.shownAt)),
+        timestamp = TIME_FORMAT.render(message.shownAt),
         deliveryState = message.deliveryState.takeIf { outgoing },
         // Only the recipient sees a packet's remaining ttl, so the count comes
         // back in its ACK. `DeliveryStateLabel` drops it on states with no route.
@@ -1094,7 +1091,7 @@ private fun DeleteMessageDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
  */
 @Composable
 private fun MessageInfoDialog(message: MessageEntity, onDismiss: () -> Unit) {
-    val rows = remember(message) { messageInfoRows(message, INFO_TIME_FORMAT::formatTime) }
+    val rows = remember(message) { messageInfoRows(message, INFO_TIME_FORMAT::render) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.chat_info_title)) },
@@ -1134,9 +1131,6 @@ private fun infoLabel(field: MessageInfoField, outgoing: Boolean): Int = when (f
     MessageInfoField.RECEIVED -> R.string.chat_info_received
     MessageInfoField.DISAPPEARS -> R.string.chat_info_disappears
 }
-
-/** `SimpleDateFormat` is not thread-safe; this is only touched from composition. */
-private fun SimpleDateFormat.formatTime(millis: Long): String = format(Date(millis))
 
 /**
  * Confirms emptying a thread. Says what stays, so nobody believes it unsent
@@ -1622,11 +1616,11 @@ private fun SendBox(
 }
 
 private const val SHORT_ID_CHARS = 8
-private val TIME_FORMAT = SimpleDateFormat("HH:mm", Locale.getDefault())
+private val TIME_FORMAT = ClockFormat("HH:mm")
 
 // Seconds and the date: the info dialog exists for the cases where "14:32" is
 // not enough, such as a message carried overnight.
-private val INFO_TIME_FORMAT = SimpleDateFormat("d MMM yyyy, HH:mm:ss", Locale.getDefault())
+private val INFO_TIME_FORMAT = ClockFormat("d MMM yyyy, HH:mm:ss")
 
 /** The chrome around the thread: the bar, and what a thread with nothing in it says. */
 @Preview(showBackground = true, backgroundColor = 0xFF0E1A26)
