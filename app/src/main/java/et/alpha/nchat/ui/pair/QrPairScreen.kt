@@ -3,6 +3,7 @@ package et.alpha.nchat.ui.pair
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
@@ -79,6 +80,7 @@ import et.alpha.nchat.ui.theme.NChatTheme
 import et.alpha.nchat.ui.theme.motionSpec
 import et.alpha.nchat.ui.theme.rememberAnimationsEnabled
 import java.util.concurrent.Executors
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 
 /**
@@ -386,7 +388,10 @@ private fun PairedResult(paired: ScanOutcome.Paired, onReset: () -> Unit) {
  * cost one failed decode each.
  */
 @Composable
-private fun CameraPreview(onScanned: (String) -> Unit) {
+internal fun CameraPreview(
+    onScanned: (String) -> Unit,
+    awaitProvider: suspend (Context) -> ProcessCameraProvider = ::awaitCameraProvider,
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     // The analyzer outlives any one composition of this lambda, so it reads the
@@ -401,19 +406,27 @@ private fun CameraPreview(onScanned: (String) -> Unit) {
             .build()
     }
     var provider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+    var hasFailed by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        // Awaited, not `get()`: the first call starts the camera service and can
-        // take long enough on the main thread to drop frames or trip an ANR.
-        val cameraProvider = awaitCameraProvider(context)
-        preview.surfaceProvider = previewView.surfaceProvider
-        analysis.setAnalyzer(executor) { frame ->
-            frame.use { f -> f.readQrText()?.let { currentOnScanned(it) } }
-        }
-        runCatching {
+        try {
+            // Awaited, not `get()`: the first call starts the camera service and can
+            // take long enough on the main thread to drop frames or trip an ANR.
+            val cameraProvider = awaitProvider(context)
+            preview.surfaceProvider = previewView.surfaceProvider
+            analysis.setAnalyzer(executor) { frame ->
+                frame.use { f -> f.readQrText()?.let { currentOnScanned(it) } }
+            }
             provider = cameraProvider
             cameraProvider.unbindAll()
             cameraProvider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // No back camera, or the phone's camera service refuses to start. The
+            // first closed the app from here and the second left an empty square.
+            Log.w("QrPairScreen", "camera did not start: ${e::class.simpleName}")
+            hasFailed = true
         }
     }
 
@@ -429,6 +442,11 @@ private fun CameraPreview(onScanned: (String) -> Unit) {
         }
     }
 
+    if (hasFailed) {
+        CameraFailed()
+        return
+    }
+
     Box(
         modifier = Modifier
             .padding(top = 20.dp)
@@ -441,6 +459,18 @@ private fun CameraPreview(onScanned: (String) -> Unit) {
     ) {
         AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
     }
+}
+
+/** Pairing still works the other way round, so the message says how. */
+@Composable
+internal fun CameraFailed() {
+    Text(
+        text = stringResource(R.string.pair_camera_failed),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.error,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.padding(vertical = 16.dp),
+    )
 }
 
 /** [ProcessCameraProvider.getInstance] without blocking the caller's thread. */
