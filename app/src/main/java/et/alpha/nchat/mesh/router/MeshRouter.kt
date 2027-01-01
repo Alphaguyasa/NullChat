@@ -181,6 +181,7 @@ class MeshRouter(
         return scope.launch {
             launch { transport.connectionEvents.collect(::onConnectionEvent) }
             launch { transport.incoming.collect(::onInbound) }
+            launch { transport.undelivered.collect(::onUndelivered) }
         }
     }
 
@@ -310,6 +311,24 @@ class MeshRouter(
     private suspend fun enqueueForLater(packet: Packet) {
         if (packet.type !in STORE_AND_FORWARD_TYPES) return
         forwardQueue?.enqueue(packet)
+    }
+
+    /**
+     * Takes back a packet the link layer had accepted and then lost, because the
+     * neighbour was already walking away.
+     *
+     * Held like one that found nobody, under the same rules: our own, or a
+     * relayed one whose signature checks out. If it did arrive after all, the
+     * recipient drops the second copy by its id.
+     */
+    private fun onUndelivered(bytes: ByteArray) {
+        val packet = runCatching { PacketCodec.decode(bytes) }.getOrNull() ?: return
+        _failedForwards.incrementAndGet()
+        val isOurs = packet.senderId.contentEquals(localId)
+        if (!isOurs && verifier.verify(packet) != Verification.VALID) return
+        // Its own coroutine: a full phone refuses the write, and that must not end
+        // the collector, and routing with it.
+        scope.launch { enqueueForLater(packet) }
     }
 
     private fun onConnectionEvent(event: ConnectionEvent) {
