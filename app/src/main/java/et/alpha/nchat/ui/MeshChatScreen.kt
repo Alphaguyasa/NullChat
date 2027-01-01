@@ -109,18 +109,24 @@ fun MeshChatScreen(
 
     // A chat and the list share these, in one pane or two.
     val chat: @Composable (Modifier) -> Unit = { paneModifier ->
-        ChatScreen(
-            peerId = openPeerId,
-            onBack = { destination = Destination.PEERS },
-            onPair = { destination = Destination.PAIR },
-            modifier = paneModifier,
-            onForward = { text ->
-                pendingShare = text
-                destination = Destination.PEERS
-            },
-            draftToFill = draftToFill,
-            onDraftFilled = { draftToFill = null },
-        )
+        // Keyed on the thread so search, dialogs and scroll from the previous
+        // chat never carry over into the next one. In one pane a notification
+        // tap swaps the chat in place as well: "Delete chat", asked about one
+        // contact, was left open over another and would have deleted theirs.
+        key(openPeerId) {
+            ChatScreen(
+                peerId = openPeerId,
+                onBack = { destination = Destination.PEERS },
+                onPair = { destination = Destination.PAIR },
+                modifier = paneModifier,
+                onForward = { text ->
+                    pendingShare = text
+                    destination = Destination.PEERS
+                },
+                draftToFill = draftToFill,
+                onDraftFilled = { draftToFill = null },
+            )
+        }
     }
     // The flag marks the open chat's row, which only means something when the
     // chat is on screen beside the list.
@@ -156,10 +162,7 @@ fun MeshChatScreen(
                 VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Box(Modifier.weight(1f).fillMaxHeight()) {
                     if (destination == Destination.CHAT) {
-                        // Keyed on the thread so search, dialogs and scroll from
-                        // the previous chat do not carry over into the next one;
-                        // in one pane the cross-fade does that by recomposing.
-                        key(openPeerId) { chat(Modifier.fillMaxSize()) }
+                        chat(Modifier.fillMaxSize())
                     } else {
                         NoChatOpen()
                     }
