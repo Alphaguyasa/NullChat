@@ -1,6 +1,8 @@
 package et.alpha.nchat.mesh.crypto
 
 import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
 import android.util.Log
 import com.google.crypto.tink.Aead
 import com.google.crypto.tink.KeyTemplates
@@ -14,6 +16,9 @@ import et.alpha.nchat.data.db.toHexId
 import et.alpha.nchat.mesh.protocol.Packet
 import et.alpha.nchat.mesh.protocol.peerIdFor
 import java.security.GeneralSecurityException
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
 
 /**
  * This device's long-term key material.
@@ -40,9 +45,13 @@ import java.security.GeneralSecurityException
  * public key has to travel: it goes in an ANNOUNCE payload and a QR code as 32
  * plain bytes, and peerId is a hash of exactly those bytes.
  */
-class KeyManager(
+class KeyManager internal constructor(
     private val context: Context,
+    /** The Keystore-backed AEAD that seals the key material; [openMasterAead], except in tests. */
+    private val openSealer: () -> Aead,
 ) {
+
+    constructor(context: Context) : this(context, { openMasterAead(context) })
 
     private val preferences by lazy {
         context.applicationContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
@@ -73,14 +82,15 @@ class KeyManager(
         X25519.computeSharedSecret(material.agreementPrivate, peerAgreementPublicKey)
 
     private fun loadOrCreate(): KeyMaterial {
-        val aead = masterAead()
-
+        val aead = try {
+            openAfterRetries()
+        } catch (e: Exception) {
+            // A Keystore that answers nobody may answer after a restart, and a
+            // new identity would be for good: every contact pairs again.
+            if (!keystoreWorks()) throw e
+            openOrStartOver()
+        }
         preferences.getString(KEY_SEALED_MATERIAL, null)?.let { stored ->
-            // A keyset that will not open is recoverable by starting over; a
-            // service that throws on every start is not. This happens for real:
-            // a Keystore master key can be invalidated by a lock-screen change,
-            // and a cloud-restored backup arrives with no matching Keystore key
-            // at all.
             runCatching { KeyMaterial.unseal(aead.decrypt(stored.hexIdToBytes(), ASSOCIATED_DATA)) }
                 .onFailure { Log.w(TAG, "sealed key material unreadable, generating a new identity") }
                 .getOrNull()
@@ -96,36 +106,95 @@ class KeyManager(
     }
 
     /**
-     * The Keystore-backed AEAD that seals the key material.
+     * Opens the master AEAD, asking again when the Keystore fails.
      *
-     * `AndroidKeysetManager` generates the keyset on first use and encrypts it
-     * with a Keystore key named by [MASTER_KEY_URI]. Only its `rotate()` is
-     * deprecated; this construction is current.
+     * It is a service of its own and fails now and then while busy, mostly just
+     * after the phone started, which is when the mesh service does.
      */
-    private fun masterAead(): Aead {
-        AeadConfig.register()
-        return AndroidKeysetManager.Builder()
-            .withSharedPref(context.applicationContext, KEYSET_NAME, PREFERENCES)
-            .withKeyTemplate(KeyTemplates.get("AES256_GCM"))
-            .withMasterKeyUri(MASTER_KEY_URI)
-            .build()
-            .keysetHandle
-            .getPrimitive(Aead::class.java)
+    private fun openAfterRetries(): Aead {
+        for (pause in RETRY_PAUSES_MILLIS) {
+            try {
+                return openSealer()
+            } catch (e: Exception) {
+                Log.w(TAG, "master key did not open: ${e::class.simpleName}")
+                Thread.sleep(pause)
+            }
+        }
+        return openSealer()
     }
 
-    private companion object {
+    /**
+     * For a Keystore that works and still did not open what it sealed.
+     *
+     * One last try, in case it recovered only just now. Then the master key is
+     * gone, which some phones do with the screen lock removed or a system
+     * update. A new identity is recoverable, an app that closes on every start
+     * is not.
+     */
+    private fun openOrStartOver(): Aead = runCatching { openSealer() }.getOrElse {
+        Log.w(TAG, "the Keystore lost the master key, starting over")
+        forgetSealedKeys()
+        openSealer()
+    }
+
+    /** Whether the Keystore can make and use a key right now. */
+    private fun keystoreWorks(): Boolean = runCatching {
+        val spec = KeyGenParameterSpec.Builder(PROBE_ALIAS, KeyProperties.PURPOSE_ENCRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .build()
+        val probe = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE)
+            .apply { init(spec) }
+            .generateKey()
+        Cipher.getInstance("AES/GCM/NoPadding")
+            .apply { init(Cipher.ENCRYPT_MODE, probe) }
+            .doFinal(ByteArray(1))
+        androidKeystore().deleteEntry(PROBE_ALIAS)
+    }.isSuccess
+
+    /** Drops what can no longer be opened, and a master key that no longer opens it. */
+    private fun forgetSealedKeys() {
+        androidKeystore().deleteEntry(MASTER_ALIAS)
+        preferences.edit().remove(KEYSET_NAME).remove(KEY_SEALED_MATERIAL).commit()
+    }
+
+    private fun androidKeystore(): KeyStore = KeyStore.getInstance(KEYSTORE).apply { load(null) }
+
+    internal companion object {
         const val TAG = "KeyManager"
 
         const val PREFERENCES = "mesh_keys"
         const val KEYSET_NAME = "nchat_master_keyset"
         const val KEY_SEALED_MATERIAL = "sealed_identity"
-        const val MASTER_KEY_URI = "android-keystore://nchat_master"
+        const val KEYSTORE = "AndroidKeyStore"
+        const val MASTER_ALIAS = "nchat_master"
+        const val MASTER_KEY_URI = "android-keystore://$MASTER_ALIAS"
+        const val PROBE_ALIAS = "nchat_probe"
+
+        /** Under a second in all: the first screen may be waiting for this. */
+        val RETRY_PAUSES_MILLIS = longArrayOf(100, 300, 500)
 
         /**
          * Binds the sealed blob to its purpose, so a ciphertext lifted from
          * these preferences cannot be replayed as some other AEAD input.
          */
         val ASSOCIATED_DATA = "nchat.identity.v1".toByteArray()
+
+        /**
+         * `AndroidKeysetManager` generates the keyset on first use and encrypts it
+         * with a Keystore key named by [MASTER_KEY_URI]. Only its `rotate()` is
+         * deprecated; this construction is current.
+         */
+        fun openMasterAead(context: Context): Aead {
+            AeadConfig.register()
+            return AndroidKeysetManager.Builder()
+                .withSharedPref(context.applicationContext, KEYSET_NAME, PREFERENCES)
+                .withKeyTemplate(KeyTemplates.get("AES256_GCM"))
+                .withMasterKeyUri(MASTER_KEY_URI)
+                .build()
+                .keysetHandle
+                .getPrimitive(Aead::class.java)
+        }
     }
 }
 

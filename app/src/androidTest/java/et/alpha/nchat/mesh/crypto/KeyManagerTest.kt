@@ -20,6 +20,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.security.KeyStore
+import java.security.KeyStoreException
 
 /**
  * [KeyManager] against real Tink and a real Android Keystore.
@@ -109,6 +110,21 @@ class KeyManagerTest {
         val recovered = KeyManager(context).peerId
         assertNotEquals(lost.toList(), recovered.toList())
         assertArrayEquals("the new identity stays", recovered, KeyManager(context).peerId)
+    }
+
+    @Test
+    fun aKeystoreThatIsBusyForAMomentCostsNothing() {
+        val before = KeyManager(context)
+        val sealer = before.peerId.let { KeyManager.openMasterAead(context) }
+        var tries = 0
+
+        val after = KeyManager(context) {
+            tries++
+            if (tries < 3) throw KeyStoreException("busy") else sealer
+        }
+
+        assertArrayEquals("the same identity", before.peerId, after.peerId)
+        assertEquals(3, tries)
     }
 
     @Test
