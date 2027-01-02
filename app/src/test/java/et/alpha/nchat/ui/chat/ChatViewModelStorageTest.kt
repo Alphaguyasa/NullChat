@@ -96,6 +96,16 @@ class ChatViewModelStorageTest {
         assertEquals(MESSAGE, viewModel.errors.value)
     }
 
+    @Test
+    fun `a phone without the system's pickers says so`() = runTest(dispatcher) {
+        viewModel.onNoPictures()
+        assertEquals(MESSAGE, viewModel.errors.value)
+        viewModel.onErrorShown()
+
+        viewModel.onNoPlaceToExport()
+        assertEquals(MESSAGE, viewModel.errors.value)
+    }
+
     private companion object {
         const val MESSAGE = "could not be saved"
     }

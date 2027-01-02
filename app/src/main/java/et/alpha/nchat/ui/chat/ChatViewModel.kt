@@ -485,6 +485,16 @@ class ChatViewModel @Inject constructor(
         }
     }
 
+    /** The phone has nothing to pick a picture with. */
+    fun onNoPictures() {
+        _errors.value = context.getString(R.string.chat_image_prepare_failed)
+    }
+
+    /** The phone has nothing to choose a place for the export with. */
+    fun onNoPlaceToExport() {
+        _errors.value = context.getString(R.string.chat_export_failed)
+    }
+
     /** Absolute path of a stored attachment, for the bubble to decode. */
     fun attachmentPath(fileName: String): String = attachments.pathFor(fileName)
 
