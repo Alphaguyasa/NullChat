@@ -19,6 +19,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.security.KeyStore
+import java.security.KeyStoreException
 
 /**
  * [KeyManager] against real Tink and a real Android Keystore.
@@ -30,6 +32,9 @@ import org.junit.runner.RunWith
 class KeyManagerTest {
 
     private val context: Context get() = ApplicationProvider.getApplicationContext()
+
+    private fun androidKeystore(): KeyStore =
+        KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
 
     @Before
     fun clearStoredKeys() {
@@ -93,6 +98,43 @@ class KeyManagerTest {
         // cannot be recovered from by the user.
         val recovered = KeyManager(context)
         assertEquals(32, recovered.signingPublicKey.size)
+    }
+
+    @Test
+    fun aKeystoreKeyThatIsGoneDoesNotThrow() {
+        val lost = KeyManager(context).peerId
+        androidKeystore().deleteEntry(MASTER_ALIAS)
+
+        // Some phones drop their Keystore keys with the screen lock or a system
+        // update. What was sealed is lost; the app must still open.
+        val recovered = KeyManager(context).peerId
+        assertNotEquals(lost.toList(), recovered.toList())
+        assertArrayEquals("the new identity stays", recovered, KeyManager(context).peerId)
+    }
+
+    @Test
+    fun aKeystoreThatIsBusyForAMomentCostsNothing() {
+        val before = KeyManager(context)
+        val sealer = before.peerId.let { KeyManager.openMasterAead(context) }
+        var tries = 0
+
+        val after = KeyManager(context) {
+            tries++
+            if (tries < 3) throw KeyStoreException("busy") else sealer
+        }
+
+        assertArrayEquals("the same identity", before.peerId, after.peerId)
+        assertEquals(3, tries)
+    }
+
+    @Test
+    fun anUnreadableKeysetDoesNotThrow() {
+        KeyManager(context).peerId
+        context.getSharedPreferences("mesh_keys", Context.MODE_PRIVATE)
+            .edit().putString("nchat_master_keyset", "00ff00ff").commit()
+
+        val recovered = KeyManager(context).peerId
+        assertArrayEquals("the new identity stays", recovered, KeyManager(context).peerId)
     }
 
     @Test
@@ -304,4 +346,9 @@ class KeyManagerTest {
         payload = "hello".toByteArray(),
         signature = ByteArray(Packet.SIGNATURE_SIZE),
     )
+
+    private companion object {
+        /** The alias behind `android-keystore://nchat_master`. */
+        const val MASTER_ALIAS = "nchat_master"
+    }
 }
