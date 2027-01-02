@@ -1,10 +1,12 @@
 package et.alpha.nchat.ui.chat
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.os.Build
 import android.os.PersistableBundle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -300,7 +302,7 @@ fun ChatScreen(
             onConfirm = {
                 isExporting = false
                 exportOf = peerId
-                exporter.launch(viewModel.exportFileName())
+                if (!exporter.launchIfPossible(viewModel.exportFileName())) viewModel.onNoPlaceToExport()
             },
             onDismiss = { isExporting = false },
         )
@@ -523,13 +525,24 @@ fun ChatScreen(
                 onSend = viewModel::onSend,
                 onPickImage = {
                     pictureFor = peerId
-                    picker.launch(
-                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                    )
+                    val request = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    if (!picker.launchIfPossible(request)) viewModel.onNoPictures()
                 },
             )
         }
     }
+}
+
+/**
+ * Launches, or returns false when the phone has nothing that answers. Some are
+ * sold with the system's own file picker taken out, and there a tap on the
+ * picture button, or on saving a chat, closed the app.
+ */
+private fun <I> ActivityResultLauncher<I>.launchIfPossible(input: I): Boolean = try {
+    launch(input)
+    true
+} catch (_: ActivityNotFoundException) {
+    false
 }
 
 /**
